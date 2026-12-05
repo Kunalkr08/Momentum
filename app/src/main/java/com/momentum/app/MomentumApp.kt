@@ -1,0 +1,341 @@
+package com.momentum.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.momentum.app.feature.calendar.CalendarScreen
+import com.momentum.app.feature.dashboard.TodayScreen
+import com.momentum.app.feature.goals.GoalEditorScreen
+import com.momentum.app.feature.goals.GoalsScreen
+import com.momentum.app.feature.habitdetails.HabitDetailsScreen
+import com.momentum.app.feature.habits.HabitEditorScreen
+import com.momentum.app.feature.habits.HabitsScreen
+import com.momentum.app.feature.insights.InsightsScreen
+import com.momentum.app.feature.journal.JournalScreen
+import com.momentum.app.feature.onboarding.OnboardingScreen
+import com.momentum.app.feature.profile.ProfileScreen
+import com.momentum.app.feature.profile.PreferencesViewModel
+import com.momentum.app.feature.review.WeeklyReviewScreen
+import com.momentum.app.feature.finance.FinanceAnalyticsScreen
+import com.momentum.app.feature.finance.FinanceBudgetEditorScreen
+import com.momentum.app.feature.finance.FinanceBudgetsScreen
+import com.momentum.app.feature.finance.FinanceCategoriesScreen
+import com.momentum.app.feature.finance.FinanceCategoryEditorScreen
+import com.momentum.app.feature.finance.FinanceHomeScreen
+import com.momentum.app.feature.finance.FinanceTransactionDetailScreen
+import com.momentum.app.feature.finance.FinanceTransactionEditorScreen
+import com.momentum.app.feature.finance.FinanceTransactionsScreen
+
+private object MomentumRoutes {
+    const val Onboarding = "onboarding"
+    const val Today = "today"
+    const val Habits = "habits"
+    const val Insights = "insights"
+    const val Goals = "goals"
+    const val ProfileGoals = "profile/goals"
+    const val NewGoal = "goal/new"
+    const val Profile = "profile"
+    const val Calendar = "calendar"
+    const val WeeklyReview = "weekly-review"
+    const val Journal = "journal"
+    const val NewHabit = "habit/new"
+    const val HabitDetails = "habit/{habitId}"
+    const val EditHabit = "habit/edit/{habitId}"
+    const val Finance = "finance"
+    const val FinanceTransactions = "finance/transactions/{monthKey}"
+    const val FinanceNewTransaction = "finance/transaction/new"
+    const val FinanceTransaction = "finance/transaction/{transactionId}"
+    const val FinanceEditTransaction = "finance/transaction/edit/{transactionId}"
+    const val FinanceCategories = "finance/categories"
+    const val FinanceNewCategory = "finance/category/new"
+    const val FinanceEditCategory = "finance/category/edit/{categoryId}"
+    const val FinanceBudgets = "finance/budgets"
+    const val FinanceEditBudget = "finance/budget/{categoryId}/{monthKey}"
+    const val FinanceAnalytics = "finance/analytics"
+}
+
+private data class MainDestination(
+    val route: String,
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+)
+
+@Composable
+fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
+    val navController = rememberNavController()
+    val preferencesState by viewModel.state.collectAsState()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = backStackEntry?.destination
+    val mainDestinations = listOf(
+        MainDestination(MomentumRoutes.Today, "Today", Icons.Outlined.Home),
+        MainDestination(MomentumRoutes.Habits, "Habits", Icons.Outlined.CheckCircle),
+        MainDestination(MomentumRoutes.Insights, "Insights", Icons.Outlined.BarChart),
+        MainDestination(MomentumRoutes.Goals, "Goals", Icons.Outlined.Flag),
+        MainDestination(MomentumRoutes.Profile, "Profile", Icons.Outlined.Person),
+    )
+    val showBottomBar = currentDestination?.route in mainDestinations.map { it.route }
+    LaunchedEffect(
+        preferencesState.isLoading,
+        preferencesState.preferences.onboardingComplete,
+        currentDestination?.route,
+    ) {
+        if (!preferencesState.isLoading && !preferencesState.preferences.onboardingComplete &&
+            currentDestination?.route != MomentumRoutes.Onboarding
+        ) {
+            navController.navigate(MomentumRoutes.Onboarding) {
+                popUpTo(MomentumRoutes.Today) { inclusive = true }
+                launchSingleTop = true
+            }
+        } else if (!preferencesState.isLoading && preferencesState.preferences.onboardingComplete &&
+            currentDestination?.route == MomentumRoutes.Onboarding
+        ) {
+            navController.navigate(MomentumRoutes.Today) {
+                popUpTo(MomentumRoutes.Onboarding) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                ) {
+                    mainDestinations.forEach { destination ->
+                        key(destination.route) {
+                            val selected =
+                                currentDestination?.hierarchy?.any { it.route == destination.route } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Icon(destination.icon, contentDescription = destination.label) },
+                                label = { Text(destination.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { contentPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = MomentumRoutes.Today,
+            modifier = Modifier
+                .padding(contentPadding)
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            composable(MomentumRoutes.Onboarding) {
+                OnboardingScreen(viewModel)
+            }
+            composable(MomentumRoutes.Today) {
+                TodayScreen(
+                    onOpenHabit = { id -> navController.navigate("habit/$id") },
+                    onAddHabit = { navController.navigate(MomentumRoutes.NewHabit) },
+                    onOpenCalendar = { navController.navigate(MomentumRoutes.Calendar) },
+                    onOpenReview = { navController.navigate(MomentumRoutes.WeeklyReview) },
+                    onOpenJournal = { navController.navigate(MomentumRoutes.Journal) },
+                )
+            }
+            composable(MomentumRoutes.Habits) {
+                HabitsScreen(
+                    onOpenHabit = { id -> navController.navigate("habit/$id") },
+                    onAddHabit = { navController.navigate(MomentumRoutes.NewHabit) },
+                )
+            }
+            composable(MomentumRoutes.Insights) { InsightsScreen() }
+            composable(MomentumRoutes.Goals) {
+                GoalsScreen(onCreateGoal = { navController.navigate(MomentumRoutes.NewGoal) })
+            }
+            composable(MomentumRoutes.ProfileGoals) {
+                GoalsScreen(
+                    onCreateGoal = { navController.navigate(MomentumRoutes.NewGoal) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(MomentumRoutes.NewGoal) {
+                GoalEditorScreen(
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() },
+                )
+            }
+            composable(MomentumRoutes.Profile) {
+                ProfileScreen(
+                    onOpenGoals = { navController.navigate(MomentumRoutes.ProfileGoals) },
+                    onOpenInsights = { navController.navigate(MomentumRoutes.Insights) },
+                    onOpenJournal = { navController.navigate(MomentumRoutes.Journal) },
+                    onOpenFinance = { navController.navigate(MomentumRoutes.Finance) },
+                    viewModel = viewModel,
+                )
+            }
+            composable(MomentumRoutes.Calendar) {
+                CalendarScreen(onBack = { navController.popBackStack() })
+            }
+            composable(MomentumRoutes.WeeklyReview) {
+                WeeklyReviewScreen(onBack = { navController.popBackStack() })
+            }
+            composable(MomentumRoutes.Journal) {
+                JournalScreen(onBack = { navController.popBackStack() })
+            }
+            composable(MomentumRoutes.NewHabit) {
+                HabitEditorScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = MomentumRoutes.HabitDetails,
+                arguments = listOf(navArgument("habitId") { type = NavType.StringType }),
+            ) {
+                HabitDetailsScreen(
+                    onBack = { navController.popBackStack() },
+                    onEdit = { id -> navController.navigate("habit/edit/$id") },
+                )
+            }
+            composable(MomentumRoutes.Finance) {
+                FinanceHomeScreen(
+                    onBack = { navController.popBackStack() },
+                    onAddTransaction = { navController.navigate(MomentumRoutes.FinanceNewTransaction) },
+                    onOpenTransactions = { monthKey -> navController.navigate("finance/transactions/$monthKey") },
+                    onOpenCategories = { navController.navigate(MomentumRoutes.FinanceCategories) },
+                    onOpenBudgets = { navController.navigate(MomentumRoutes.FinanceBudgets) },
+                    onOpenAnalytics = { navController.navigate(MomentumRoutes.FinanceAnalytics) },
+                    onOpenTransaction = { id -> navController.navigate("finance/transaction/$id") },
+                )
+            }
+            composable(
+                route = MomentumRoutes.FinanceTransactions,
+                arguments = listOf(navArgument("monthKey") { type = NavType.StringType }),
+            ) { entry ->
+                FinanceTransactionsScreen(
+                    monthKey = entry.arguments?.getString("monthKey"),
+                    onBack = { navController.popBackStack() },
+                    onAdd = { navController.navigate(MomentumRoutes.FinanceNewTransaction) },
+                    onOpenTransaction = { id -> navController.navigate("finance/transaction/$id") },
+                )
+            }
+            composable(MomentumRoutes.FinanceNewTransaction) {
+                FinanceTransactionEditorScreen(
+                    transactionId = null,
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() },
+                )
+            }
+            composable(
+                route = MomentumRoutes.FinanceTransaction,
+                arguments = listOf(navArgument("transactionId") { type = NavType.StringType }),
+            ) { entry ->
+                FinanceTransactionDetailScreen(
+                    transactionId = entry.arguments?.getString("transactionId").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                    onEdit = { id -> navController.navigate("finance/transaction/edit/$id") },
+                )
+            }
+            composable(
+                route = MomentumRoutes.FinanceEditTransaction,
+                arguments = listOf(navArgument("transactionId") { type = NavType.StringType }),
+            ) { entry ->
+                FinanceTransactionEditorScreen(
+                    transactionId = entry.arguments?.getString("transactionId"),
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() },
+                )
+            }
+            composable(MomentumRoutes.FinanceCategories) {
+                FinanceCategoriesScreen(
+                    onBack = { navController.popBackStack() },
+                    onAddCategory = { navController.navigate(MomentumRoutes.FinanceNewCategory) },
+                    onEditCategory = { id -> navController.navigate("finance/category/edit/$id") },
+                )
+            }
+            composable(MomentumRoutes.FinanceNewCategory) {
+                FinanceCategoryEditorScreen(
+                    categoryId = null,
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() },
+                )
+            }
+            composable(
+                route = MomentumRoutes.FinanceEditCategory,
+                arguments = listOf(navArgument("categoryId") { type = NavType.StringType }),
+            ) { entry ->
+                FinanceCategoryEditorScreen(
+                    categoryId = entry.arguments?.getString("categoryId"),
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() },
+                )
+            }
+            composable(MomentumRoutes.FinanceBudgets) {
+                FinanceBudgetsScreen(
+                    onBack = { navController.popBackStack() },
+                    onEditBudget = { id, monthKey -> navController.navigate("finance/budget/$id/$monthKey") },
+                )
+            }
+            composable(
+                route = MomentumRoutes.FinanceEditBudget,
+                arguments = listOf(
+                    navArgument("categoryId") { type = NavType.StringType },
+                    navArgument("monthKey") { type = NavType.StringType },
+                ),
+            ) { entry ->
+                FinanceBudgetEditorScreen(
+                    categoryId = entry.arguments?.getString("categoryId").orEmpty(),
+                    monthKey = entry.arguments?.getString("monthKey"),
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() },
+                )
+            }
+            composable(MomentumRoutes.FinanceAnalytics) {
+                FinanceAnalyticsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = MomentumRoutes.EditHabit,
+                arguments = listOf(navArgument("habitId") { type = NavType.StringType }),
+            ) {
+                HabitEditorScreen(onBack = { navController.popBackStack() })
+            }
+        }
+    }
+}

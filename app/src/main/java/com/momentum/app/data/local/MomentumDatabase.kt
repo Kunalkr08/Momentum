@@ -1,0 +1,238 @@
+package com.momentum.app.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.momentum.app.BuildConfig
+import com.momentum.app.data.local.dao.CategoryDao
+import com.momentum.app.data.local.dao.DailyJournalDao
+import com.momentum.app.data.local.dao.GoalDao
+import com.momentum.app.data.local.dao.HabitDao
+import com.momentum.app.data.local.dao.HabitLogDao
+import com.momentum.app.data.local.dao.ReminderDao
+import com.momentum.app.data.local.dao.FinanceDao
+import com.momentum.app.data.local.entity.CategoryEntity
+import com.momentum.app.data.local.entity.DailyJournalEntity
+import com.momentum.app.data.local.entity.GoalEntity
+import com.momentum.app.data.local.entity.GoalHabitCrossRef
+import com.momentum.app.data.local.entity.GoalMilestoneEntity
+import com.momentum.app.data.local.entity.HabitEntity
+import com.momentum.app.data.local.entity.HabitLogEntity
+import com.momentum.app.data.local.entity.ReminderEntity
+import com.momentum.app.data.local.entity.FinanceBudgetEntity
+import com.momentum.app.data.local.entity.FinanceCategoryEntity
+import com.momentum.app.data.local.entity.FinanceTransactionEntity
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
+
+@Database(
+    entities = [
+        CategoryEntity::class,
+        HabitEntity::class,
+        HabitLogEntity::class,
+        GoalEntity::class,
+        GoalMilestoneEntity::class,
+        GoalHabitCrossRef::class,
+        ReminderEntity::class,
+        DailyJournalEntity::class,
+        FinanceCategoryEntity::class,
+        FinanceTransactionEntity::class,
+        FinanceBudgetEntity::class,
+    ],
+    version = 2,
+    exportSchema = true,
+)
+@TypeConverters(Converters::class)
+abstract class MomentumDatabase : RoomDatabase() {
+    abstract fun categoryDao(): CategoryDao
+    abstract fun habitDao(): HabitDao
+    abstract fun habitLogDao(): HabitLogDao
+    abstract fun goalDao(): GoalDao
+    abstract fun reminderDao(): ReminderDao
+    abstract fun dailyJournalDao(): DailyJournalDao
+    abstract fun financeDao(): FinanceDao
+
+    companion object {
+        fun create(context: Context): MomentumDatabase =
+            Room.databaseBuilder(context, MomentumDatabase::class.java, "momentum.db")
+                .addMigrations(MIGRATION_1_2)
+                .addCallback(DevelopmentSeedCallback())
+                .build()
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS finance_categories (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        iconName TEXT NOT NULL,
+                        colorHex TEXT NOT NULL,
+                        sortOrder INTEGER NOT NULL,
+                        transactionType TEXT NOT NULL,
+                        isCustom INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS finance_transactions (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        amountMinor INTEGER NOT NULL,
+                        type TEXT NOT NULL,
+                        categoryId TEXT,
+                        merchant TEXT NOT NULL,
+                        dateTimeEpochMillis INTEGER NOT NULL,
+                        paymentMethod TEXT NOT NULL,
+                        isRecurring INTEGER NOT NULL,
+                        note TEXT NOT NULL,
+                        FOREIGN KEY(categoryId) REFERENCES finance_categories(id) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS finance_budgets (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        categoryId TEXT NOT NULL,
+                        monthKey TEXT NOT NULL,
+                        limitMinor INTEGER NOT NULL,
+                        warningPercent INTEGER NOT NULL,
+                        FOREIGN KEY(categoryId) REFERENCES finance_categories(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_finance_categories_name_transactionType " +
+                        "ON finance_categories(name, transactionType)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_finance_categories_transactionType_sortOrder " +
+                        "ON finance_categories(transactionType, sortOrder)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_transactions_dateTimeEpochMillis ON finance_transactions(dateTimeEpochMillis)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_transactions_categoryId ON finance_transactions(categoryId)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_finance_transactions_type_dateTimeEpochMillis " +
+                        "ON finance_transactions(type, dateTimeEpochMillis)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_finance_budgets_categoryId_monthKey " +
+                        "ON finance_budgets(categoryId, monthKey)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_budgets_monthKey ON finance_budgets(monthKey)")
+            }
+        }
+    }
+
+    private class DevelopmentSeedCallback : Callback() {
+        override fun onOpen(db: SupportSQLiteDatabase) {
+            super.onOpen(db)
+            seedFinanceCategories(db)
+            if (BuildConfig.DEBUG) seedFinanceExamples(db)
+        }
+
+        override fun onCreate(db: SupportSQLiteDatabase) {
+            super.onCreate(db)
+            if (!BuildConfig.DEBUG) return
+
+            val now = System.currentTimeMillis()
+            db.execSQL(
+                """
+                INSERT INTO categories (id, name, iconName, colorHex, sortOrder) VALUES
+                    ('career', 'Career', 'code', '#A8F0BC', 0),
+                    ('fitness', 'Fitness', 'fitness', '#A9C7FF', 1),
+                    ('nutrition', 'Nutrition', 'nutrition', '#FFD28A', 2),
+                    ('learning', 'Learning', 'book', '#D6B8FF', 3)
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                INSERT INTO habits (
+                    id, name, description, categoryId, iconName, colorHex, trackingType,
+                    targetValue, targetUnit, frequency, scheduleDaysMask, targetCountPerWeek,
+                    restDaysMask, status, timeZoneId, createdAtEpochMillis, updatedAtEpochMillis
+                ) VALUES
+                    ('sample-code', 'Focused coding', 'Make steady progress on your craft.', 'career',
+                     'code', '#A8F0BC', 'DURATION', 60, 'min', 'DAILY', 0, 1, 0,
+                     'ACTIVE', 'UTC', $now, $now),
+                    ('sample-workout', 'Strength training', 'Show up and move with intention.', 'fitness',
+                     'fitness', '#A9C7FF', 'DURATION', 45, 'min', 'DAILY', 0, 1, 0,
+                     'ACTIVE', 'UTC', $now, $now),
+                    ('sample-protein', 'Protein target', 'Fuel your recovery and energy.', 'nutrition',
+                     'nutrition', '#FFD28A', 'NUMERIC', 150, 'g', 'DAILY', 0, 1, 0,
+                     'ACTIVE', 'UTC', $now, $now),
+                    ('sample-reading', 'Read every day', 'A few pages add up over time.', 'learning',
+                     'book', '#D6B8FF', 'COUNT', 20, 'pages', 'DAILY', 0, 1, 0,
+                     'ACTIVE', 'UTC', $now, $now)
+                """.trimIndent(),
+            )
+        }
+
+        private fun seedFinanceCategories(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO finance_categories
+                    (id, name, iconName, colorHex, sortOrder, transactionType, isCustom) VALUES
+                    ('finance-food', 'Food & Dining', 'restaurant', '#9FE1B1', 0, 'EXPENSE', 0),
+                    ('finance-groceries', 'Groceries', 'groceries', '#A9C7FF', 1, 'EXPENSE', 0),
+                    ('finance-rent', 'Rent / PG', 'home', '#A8F0BC', 2, 'EXPENSE', 0),
+                    ('finance-transport', 'Transportation', 'directions_car', '#FFD28A', 3, 'EXPENSE', 0),
+                    ('finance-shopping', 'Shopping', 'shopping_bag', '#D6B8FF', 4, 'EXPENSE', 0),
+                    ('finance-health', 'Healthcare', 'health', '#F3A8A8', 5, 'EXPENSE', 0),
+                    ('finance-entertainment', 'Entertainment', 'movie', '#C7B4F5', 6, 'EXPENSE', 0),
+                    ('finance-bills', 'Bills & Utilities', 'receipt', '#A9D6DB', 7, 'EXPENSE', 0),
+                    ('finance-education', 'Education', 'school', '#F0D18A', 8, 'EXPENSE', 0),
+                    ('finance-travel', 'Travel', 'flight', '#90CEC1', 9, 'EXPENSE', 0),
+                    ('finance-other', 'Other', 'category', '#A8B4BA', 10, 'EXPENSE', 0),
+                    ('finance-salary', 'Salary', 'payments', '#92D6A5', 0, 'INCOME', 0)
+                """.trimIndent(),
+            )
+        }
+
+        private fun seedFinanceExamples(db: SupportSQLiteDatabase) {
+            val now = System.currentTimeMillis()
+            val today = LocalDate.now()
+            val monthKey = today.withDayOfMonth(1).toString().take(7)
+            val historyDate = today.minusDays(1).takeIf { it.month == today.month } ?: today
+            val historyStart = historyDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val previousMonthDate = today.minusMonths(1).withDayOfMonth(1).plusDays(1)
+            val previousMonthTimestamp =
+                previousMonthDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val monthName = today.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO finance_budgets
+                    (id, categoryId, monthKey, limitMinor, warningPercent) VALUES
+                    ('budget-food', 'finance-food', '$monthKey', 500000, 80),
+                    ('budget-groceries', 'finance-groceries', '$monthKey', 400000, 80),
+                    ('budget-rent', 'finance-rent', '$monthKey', 1500000, 80),
+                    ('budget-transport', 'finance-transport', '$monthKey', 300000, 80),
+                    ('budget-shopping', 'finance-shopping', '$monthKey', 500000, 80),
+                    ('budget-other', 'finance-other', '$monthKey', 600000, 80)
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO finance_transactions
+                    (id, amountMinor, type, categoryId, merchant, dateTimeEpochMillis, paymentMethod, isRecurring, note) VALUES
+                    ('sample-coffee', 42000, 'EXPENSE', 'finance-food', 'Third Wave Coffee', ${now}, 'UPI', 0, 'Coffee and breakfast'),
+                    ('sample-metro', 20000, 'EXPENSE', 'finance-transport', 'Namma Metro', ${now - 3_600_000}, 'Transit card', 0, ''),
+                    ('sample-groceries', 98000, 'EXPENSE', 'finance-groceries', 'Fresh Basket', ${historyStart + 15 * 3_600_000}, 'UPI', 0, ''),
+                    ('sample-internet', 99900, 'EXPENSE', 'finance-bills', 'Airtel Fiber', ${historyStart + 13 * 3_600_000}, 'Bank', 1, 'Monthly internet'),
+                    ('sample-salary', 6200000, 'INCOME', 'finance-salary', '$monthName salary', ${historyStart + 12 * 3_600_000}, 'Bank', 1, ''),
+                    ('sample-canteen', 18000, 'EXPENSE', 'finance-food', 'Campus Canteen', ${historyStart + 11 * 3_600_000}, 'Cash', 0, ''),
+                    ('sample-rent', 1450000, 'EXPENSE', 'finance-rent', 'Monthly rent', ${historyStart + 10 * 3_600_000}, 'Bank', 1, ''),
+                    ('sample-other', 1117100, 'EXPENSE', 'finance-other', 'Monthly expenses', ${historyStart + 9 * 3_600_000}, 'UPI', 0, ''),
+                    ('sample-previous-month', 3126400, 'EXPENSE', 'finance-other', 'Previous month spending', ${previousMonthTimestamp}, 'Bank', 0, '')
+                """.trimIndent(),
+            )
+        }
+    }
+}

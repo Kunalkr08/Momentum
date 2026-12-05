@@ -1,0 +1,175 @@
+# Momentum implementation guide
+
+This document describes what is currently implemented in the Android app. It is
+an implementation snapshot, not a claim that every planned product feature or
+every Figma detail is complete.
+
+## Project and architecture
+
+Momentum is a native Android application written in Kotlin with Jetpack Compose.
+The project is currently a single `app` module, organized with Clean Architecture
+boundaries rather than split into multiple Gradle modules:
+
+- `core/designsystem` — theme, colors, typography, and shared Compose components.
+- `core/di` — Hilt providers and repository bindings.
+- `core/notification` — Android reminder scheduling and notification delivery.
+- `data/local` — Room database, entities, DAOs, converters, and mappers.
+- `data/preferences` — DataStore implementation for user preferences.
+- `data/repository` — repository implementations backed by local storage.
+- `domain/model`, `domain/repository`, `domain/usecase` — app models, contracts,
+  date/schedule rules, and analytics.
+- `feature/<feature>` — Compose screens and screen state/ViewModels.
+
+Compose screens observe ViewModel state, and repositories expose local records as
+Kotlin Flows. Hilt provides the database, DAOs, repositories, and reminder
+scheduler.
+
+## Implemented screens and flows
+
+The app's primary navigation contains Today, Habits, Insights, Goals, and Profile.
+Additional screens are opened from those destinations:
+
+- **Onboarding and profile:** display name, interest areas, and settings.
+- **Today:** daily habit overview and entry points to habit details, calendar,
+  weekly review, and journal.
+- **Habits:** active/paused habit list, create/edit habit, and habit detail/history.
+- **Insights:** habit progress and analytics.
+- **Goals:** goals, linked habits, and milestones.
+- **Calendar:** calendar-based habit history.
+- **Weekly review:** weekly progress summary.
+- **Daily journal:** date-based journal entry and mood.
+- **Personal finance:** dashboard, transaction list/editor/detail, category
+  management, budgets, and finance analytics.
+
+Finance is reachable from **Profile → Personal finance**. Its routes are separate
+from the main bottom navigation and use back navigation to return.
+
+## Habit tracking and domain behavior
+
+Habit definitions and daily logs are separate records. A habit stores its name,
+description, category, icon/color, tracking type, target/unit, frequency, schedule,
+rest days, status, time zone, and timestamps.
+
+Supported tracking types are Boolean, numeric, duration, count, and time-based.
+Habits can be daily or weekly, use a weekday schedule, have a weekly target count,
+and be active, paused, or archived. A daily log is keyed by habit and date and
+stores its value, status, optional time range/note, and snapshots of the target and
+unit at the time of recording. This preserves historical interpretation when the
+current habit target changes.
+
+The domain calculates day states including rest, not due, not started, in progress,
+completed, skipped, and missed. Rest days and unscheduled days are not counted as
+misses. Analytics summarize planned, completed, skipped, and missed occurrences,
+completion rate, and streaks, including weekly quotas.
+
+Goals can link to habits and contain milestones. Journal entries are stored by
+date with optional mood and text. Reminder definitions belong to habits and have
+their own scheduled time, weekday mask, and enabled state.
+
+## Finance
+
+Finance is backed by Room and works without a network connection. It supports:
+
+- Expense and income transactions with amount, category, merchant/description,
+  date/time, payment method, recurring flag, and note.
+- Editing and deleting transactions; searching and filtering by month, type, and
+  category.
+- Built-in and custom categories with icon, color, sort order, and transaction
+  type. Deleting a category retains its transactions with no category assigned.
+- Per-expense-category monthly budgets and configurable warning percentages.
+- A monthly dashboard with spending, income, budget remaining, today's spend,
+  previous-month comparison, expense trend, and recent transactions.
+- Finance analytics.
+
+Amounts are stored as integer minor currency units (paise for INR) to avoid
+floating-point currency errors. The repository validates positive amounts,
+required merchant/payment method, valid category/type combinations, and budget
+limits.
+
+Debug builds include sample habits and Finance data for development and visual
+verification. Release builds do not seed sample transactions or sample habits.
+Built-in Finance categories are available in either build type.
+
+## Local persistence: Room and DataStore
+
+### Room
+
+Room is the persistent database for structured user-created records:
+
+| Data | Tables |
+| --- | --- |
+| Habit categories and habits | `categories`, `habits` |
+| Dated habit history | `habit_logs` |
+| Goals and relationships | `goals`, `goal_milestones`, `goal_habit_cross_ref` |
+| Reminders | `reminders` |
+| Daily journal | `daily_journal` |
+| Finance | `finance_categories`, `finance_transactions`, `finance_budgets` |
+
+The database file is `momentum.db`. It currently uses schema version 2, exports
+Room schema snapshots under `app/schemas/`, and defines an explicit migration from
+version 1 to version 2 for the Finance tables and indexes. Foreign keys and indexes
+support relationships and common date/category/status queries.
+
+### DataStore
+
+Preferences DataStore stores small key/value settings: display name, selected
+interest areas, theme mode (system/light/dark), and onboarding completion. It is
+not the database for habits, logs, journal entries, goals, or transactions.
+
+### Offline scope
+
+Room and DataStore make the current app usable offline and preserve local data
+across normal app restarts. There is no remote account, backend, cross-device
+synchronization, or in-app cloud backup in the current implementation.
+
+## Reminders
+
+Habit reminders are scheduled locally using Android `AlarmManager` with
+`setAndAllowWhileIdle`. Scheduling uses the habit schedule and time zone; enabled
+reminders are restored after app startup, reboot, and time-zone changes. The app
+creates a notification channel and checks notification availability. Android 13
+and newer require notification permission. Android may defer inexact alarms, so
+delivery is not guaranteed at an exact minute.
+
+## Tests and verification
+
+Tests currently cover:
+
+- Habit day-state and analytics rules, including schedule/rest-day behavior.
+- Reminder schedule calculation.
+- Habit repository persistence.
+- Finance repository persistence, filtering, category deletion, and validation.
+- INR amount formatting and parsing.
+
+The following Gradle checks passed after the Finance implementation:
+
+```shell
+./gradlew :app:testDebugUnitTest \
+  :app:connectedDebugAndroidTest \
+  :app:assembleDebug \
+  :app:lintDebug
+```
+
+The installed app was also exercised on an Android emulator for onboarding,
+Profile → Finance navigation, the Finance dashboard, month-preserving
+Transactions navigation, the transaction editor, and category selection.
+
+## Current gaps and caveats
+
+- There is no backend, account system, cloud sync, or in-app backup/restore.
+- There is no dedicated automated Room migration test for the version 1 → 2
+  migration.
+- The Figma board's full-resolution frames/layers have not been available for
+  complete screen-by-screen visual comparison. The implemented UI follows the
+  visible design direction, but pixel-perfect matching of every frame has not
+  been verified.
+- Exact-time reminder delivery cannot be promised because the current scheduler
+  uses Android's inexact idle-friendly alarm API.
+
+## Build
+
+Open the project in Android Studio or build the debug app from the project root:
+
+```shell
+./gradlew :app:assembleDebug
+```
