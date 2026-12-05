@@ -7,6 +7,8 @@ import com.momentum.app.domain.model.HabitLogStatus
 import com.momentum.app.domain.model.HabitStatus
 import com.momentum.app.domain.model.HabitTrackingType
 import com.momentum.app.domain.model.FinanceTransactionType
+import com.momentum.app.domain.model.ActivityDataSource
+import com.momentum.app.domain.model.PreferredActivitySource
 
 class Converters {
     @TypeConverter
@@ -45,4 +47,17 @@ class Converters {
 
     @TypeConverter
     fun financeTransactionTypeToString(value: FinanceTransactionType): String = value.name
+
+    @TypeConverter
+    fun activityDataSourceFromString(value: String): ActivityDataSource = ActivityDataSource.valueOf(value)
+
+    @TypeConverter
+    fun activityDataSourceToString(value: ActivityDataSource): String = value.name
+
+    @TypeConverter
+    fun preferredActivitySourceFromString(value: String): PreferredActivitySource =
+        PreferredActivitySource.valueOf(value)
+
+    @TypeConverter
+    fun preferredActivitySourceToString(value: PreferredActivitySource): String = value.name
 }

@@ -15,6 +15,7 @@ import com.momentum.app.data.local.dao.HabitDao
 import com.momentum.app.data.local.dao.HabitLogDao
 import com.momentum.app.data.local.dao.ReminderDao
 import com.momentum.app.data.local.dao.FinanceDao
+import com.momentum.app.data.local.dao.ActivityDao
 import com.momentum.app.data.local.entity.CategoryEntity
 import com.momentum.app.data.local.entity.DailyJournalEntity
 import com.momentum.app.data.local.entity.GoalEntity
@@ -26,6 +27,9 @@ import com.momentum.app.data.local.entity.ReminderEntity
 import com.momentum.app.data.local.entity.FinanceBudgetEntity
 import com.momentum.app.data.local.entity.FinanceCategoryEntity
 import com.momentum.app.data.local.entity.FinanceTransactionEntity
+import com.momentum.app.data.local.entity.DailyActivityEntity
+import com.momentum.app.data.local.entity.ActivitySettingsEntity
+import com.momentum.app.data.local.entity.HourlyActivityEntity
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
@@ -44,8 +48,11 @@ import java.util.Locale
         FinanceCategoryEntity::class,
         FinanceTransactionEntity::class,
         FinanceBudgetEntity::class,
+        DailyActivityEntity::class,
+        ActivitySettingsEntity::class,
+        HourlyActivityEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -57,11 +64,13 @@ abstract class MomentumDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
     abstract fun dailyJournalDao(): DailyJournalDao
     abstract fun financeDao(): FinanceDao
+    abstract fun activityDao(): ActivityDao
 
     companion object {
         fun create(context: Context): MomentumDatabase =
             Room.databaseBuilder(context, MomentumDatabase::class.java, "momentum.db")
                 .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_2_3)
                 .addCallback(DevelopmentSeedCallback())
                 .build()
 
@@ -127,6 +136,66 @@ abstract class MomentumDatabase : RoomDatabase() {
                         "ON finance_budgets(categoryId, monthKey)",
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_budgets_monthKey ON finance_budgets(monthKey)")
+            }
+        }
+
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                        CREATE TABLE IF NOT EXISTS daily_activity (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            dateKey TEXT NOT NULL,
+                            totalSteps INTEGER NOT NULL,
+                            distanceMeters REAL NOT NULL,
+                            estimatedCalories REAL NOT NULL,
+                            activeMinutes INTEGER NOT NULL,
+                            stepGoal INTEGER NOT NULL,
+                            dataSource TEXT NOT NULL,
+                            lastSyncedAtEpochMillis INTEGER NOT NULL
+                        )
+                        """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_daily_activity_dateKey " +
+                        "ON daily_activity(dateKey)",
+                )
+                db.execSQL(
+                    """
+                        CREATE TABLE IF NOT EXISTS activity_settings (
+                            id INTEGER NOT NULL PRIMARY KEY,
+                            dailyStepGoal INTEGER NOT NULL,
+                            preferredDataSource TEXT NOT NULL,
+                            automaticSyncEnabled INTEGER NOT NULL,
+                            sensorLastCumulativeSteps INTEGER,
+                            sensorLastDateKey TEXT,
+                            sensorBootCount INTEGER
+                        )
+                        """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                        INSERT OR IGNORE INTO activity_settings (
+                            id, dailyStepGoal, preferredDataSource, automaticSyncEnabled
+                        ) VALUES (1, 8000, 'AUTOMATIC', 0)
+                        """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                        CREATE TABLE IF NOT EXISTS activity_hourly (
+                            dateKey TEXT NOT NULL,
+                            hourStartEpochMillis INTEGER NOT NULL,
+                            steps INTEGER NOT NULL,
+                            PRIMARY KEY(dateKey, hourStartEpochMillis),
+                            FOREIGN KEY(dateKey) REFERENCES daily_activity(dateKey)
+                                ON UPDATE NO ACTION ON DELETE CASCADE
+                        )
+                        """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_activity_hourly_dateKey " +
+                        "ON activity_hourly(dateKey)",
+                )
             }
         }
     }
