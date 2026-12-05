@@ -55,6 +55,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.momentum.app.core.designsystem.components.HabitGlyph
 import com.momentum.app.core.designsystem.components.SectionHeader
 import com.momentum.app.domain.model.DayCompletionState
@@ -77,6 +79,7 @@ fun TodayScreen(
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshToday() }
     var loggingHabit by remember { mutableStateOf<HabitTileUi?>(null) }
     val greeting = when (java.time.LocalTime.now().hour) {
         in 5..11 -> "Good morning,"

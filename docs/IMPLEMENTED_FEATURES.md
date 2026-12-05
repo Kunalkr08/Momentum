@@ -62,9 +62,17 @@ completed, skipped, and missed. Rest days and unscheduled days are not counted a
 misses. Analytics summarize planned, completed, skipped, and missed occurrences,
 completion rate, and streaks, including weekly quotas.
 
-Goals can link to habits and contain milestones. Journal entries are stored by
-date with optional mood and text. Reminder definitions belong to habits and have
-their own scheduled time, weekday mask, and enabled state.
+The current day is resolved using the actual instant in each habit's time zone,
+while historical display dates retain their day-boundary conversion. This avoids
+logging today's progress against yesterday near a timezone boundary. Insights
+recompute from the observed Room habit and log flows.
+
+Goals represent longer-term outcomes. Users can link contributing habits and
+create milestones; current goal progress is the completed check-ins among the
+planned check-ins for those linked habits, not a separate numeric outcome metric.
+Journal entries are stored by date with optional mood and text. Reminder
+definitions belong to habits and have their own scheduled time, weekday mask,
+and enabled state.
 
 ## Finance
 

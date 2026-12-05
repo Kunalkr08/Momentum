@@ -38,7 +38,7 @@ class InsightsViewModel @Inject constructor(
     logRepository: HabitLogRepository,
     analytics: HabitAnalytics,
 ) : ViewModel() {
-    private val queryThrough = LocalDate.now().plusDays(1)
+    private val queryThrough = LocalDate.now().plusDays(2)
     private val historyStart = LocalDate.parse("1990-01-01")
 
     val state: StateFlow<InsightsState> = combine(

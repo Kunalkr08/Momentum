@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,8 +18,12 @@ import com.momentum.app.feature.profile.PreferencesViewModel
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private var preferencesLoaded = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splashScreen.setKeepOnScreenCondition { !preferencesLoaded }
         enableEdgeToEdge()
         setContent {
             val preferencesViewModel: PreferencesViewModel = hiltViewModel()
@@ -29,6 +34,7 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
             SideEffect {
+                preferencesLoaded = !state.isLoading
                 WindowCompat.getInsetsController(window, window.decorView)
                     .isAppearanceLightStatusBars = !darkTheme
             }
