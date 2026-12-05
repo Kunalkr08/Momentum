@@ -64,6 +64,7 @@ class TodayViewModel @Inject constructor(
 ) : ViewModel() {
     private val selectedDate = MutableStateFlow(LocalDate.now())
     private val actionError = MutableStateFlow<String?>(null)
+    private var lastObservedToday = LocalDate.now()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<TodayUiState> = selectedDate
@@ -112,6 +113,12 @@ class TodayViewModel @Inject constructor(
     fun selectDate(date: LocalDate) {
         actionError.value = null
         selectedDate.value = date
+    }
+
+    fun refreshToday() {
+        val today = LocalDate.now()
+        if (selectedDate.value == lastObservedToday) selectedDate.value = today
+        lastObservedToday = today
     }
 
     fun recordProgress(

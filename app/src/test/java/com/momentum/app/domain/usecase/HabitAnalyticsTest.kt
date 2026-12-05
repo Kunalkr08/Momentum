@@ -5,6 +5,7 @@ import com.momentum.app.domain.model.HabitFrequency
 import com.momentum.app.domain.model.HabitLog
 import com.momentum.app.domain.model.HabitLogStatus
 import com.momentum.app.domain.model.Goal
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -90,6 +91,28 @@ class HabitAnalyticsTest {
         )
 
         assertEquals(LocalDate.parse("2026-03-19"), habitDate)
+    }
+
+    @Test
+    fun `current display date uses the current instant in the habit timezone`() {
+        val habit = baseHabit()
+        val displayDate = LocalDate.parse("2026-03-20")
+
+        val habitDate = displayDate.inHabitTimeZone(
+            habit = habit,
+            displayZone = ZoneId.of("Asia/Kolkata"),
+            now = Instant.parse("2026-03-20T01:00:00Z"),
+        )
+
+        assertEquals(displayDate, habitDate)
+        val summary = analytics.summarize(
+            habit = habit,
+            logs = listOf(completed(habit, habitDate, 0.0)),
+            from = habitDate,
+            through = habitDate,
+            today = habitDate,
+        )
+        assertEquals(1, summary.completed)
     }
 
     @Test
