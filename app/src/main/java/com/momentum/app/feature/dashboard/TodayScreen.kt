@@ -59,6 +59,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.momentum.app.core.designsystem.components.HabitGlyph
 import com.momentum.app.core.designsystem.components.SectionHeader
+import com.momentum.app.feature.activity.ActivitySummaryCard
 import com.momentum.app.domain.model.DayCompletionState
 import com.momentum.app.domain.model.HabitFrequency
 import com.momentum.app.domain.model.HabitLogStatus
@@ -76,6 +77,7 @@ fun TodayScreen(
     onOpenCalendar: () -> Unit,
     onOpenReview: () -> Unit,
     onOpenJournal: () -> Unit,
+    onOpenActivity: () -> Unit,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -135,6 +137,10 @@ fun TodayScreen(
                 progress = state.completionFraction,
                 onCalendar = onOpenCalendar,
             )
+        }
+
+        item {
+            ActivitySummaryCard(onClick = onOpenActivity)
         }
 
         item {

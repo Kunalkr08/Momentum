@@ -32,6 +32,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.momentum.app.feature.calendar.CalendarScreen
+import com.momentum.app.feature.activity.ActivityDashboardScreen
 import com.momentum.app.feature.dashboard.TodayScreen
 import com.momentum.app.feature.goals.GoalEditorScreen
 import com.momentum.app.feature.goals.GoalsScreen
@@ -66,6 +67,7 @@ private object MomentumRoutes {
     const val Calendar = "calendar"
     const val WeeklyReview = "weekly-review"
     const val Journal = "journal"
+    const val Activity = "activity"
     const val NewHabit = "habit/new"
     const val HabitDetails = "habit/{habitId}"
     const val EditHabit = "habit/edit/{habitId}"
@@ -180,7 +182,11 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                     onOpenCalendar = { navController.navigate(MomentumRoutes.Calendar) },
                     onOpenReview = { navController.navigate(MomentumRoutes.WeeklyReview) },
                     onOpenJournal = { navController.navigate(MomentumRoutes.Journal) },
+                    onOpenActivity = { navController.navigate(MomentumRoutes.Activity) },
                 )
+            }
+            composable(MomentumRoutes.Activity) {
+                ActivityDashboardScreen(onBack = { navController.popBackStack() })
             }
             composable(MomentumRoutes.Habits) {
                 HabitsScreen(
