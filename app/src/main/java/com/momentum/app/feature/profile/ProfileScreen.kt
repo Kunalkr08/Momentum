@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Flag
@@ -45,6 +46,7 @@ fun ProfileScreen(
     onOpenInsights: () -> Unit,
     onOpenJournal: () -> Unit,
     onOpenFinance: () -> Unit,
+    onOpenAccount: () -> Unit,
     viewModel: PreferencesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -124,6 +126,12 @@ fun ProfileScreen(
             subtitle = "Track spending, budgets and savings",
             icon = Icons.Outlined.AccountBalanceWallet,
             onClick = onOpenFinance,
+        )
+        ProfileLink(
+            title = "Account",
+            subtitle = "Connect to your Momentum backend account",
+            icon = Icons.Outlined.AccountCircle,
+            onClick = onOpenAccount,
         )
         Card(
             modifier = Modifier.clickable { showSettings = true },

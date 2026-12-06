@@ -3,9 +3,9 @@ package com.momentum.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
@@ -32,7 +32,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.momentum.app.feature.calendar.CalendarScreen
+<<<<<<< HEAD
 import com.momentum.app.feature.activity.ActivityDashboardScreen
+=======
+import com.momentum.app.feature.account.AccountScreen
+>>>>>>> e9a88c2 (Connect Android account authentication)
 import com.momentum.app.feature.dashboard.TodayScreen
 import com.momentum.app.feature.goals.GoalEditorScreen
 import com.momentum.app.feature.goals.GoalsScreen
@@ -60,10 +64,10 @@ private object MomentumRoutes {
     const val Today = "today"
     const val Habits = "habits"
     const val Insights = "insights"
-    const val Goals = "goals"
     const val ProfileGoals = "profile/goals"
     const val NewGoal = "goal/new"
     const val Profile = "profile"
+    const val Account = "account"
     const val Calendar = "calendar"
     const val WeeklyReview = "weekly-review"
     const val Journal = "journal"
@@ -100,7 +104,7 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
         MainDestination(MomentumRoutes.Today, "Today", Icons.Outlined.Home),
         MainDestination(MomentumRoutes.Habits, "Habits", Icons.Outlined.CheckCircle),
         MainDestination(MomentumRoutes.Insights, "Insights", Icons.Outlined.BarChart),
-        MainDestination(MomentumRoutes.Goals, "Goals", Icons.Outlined.Flag),
+        MainDestination(MomentumRoutes.Finance, "Finance", Icons.Outlined.AccountBalanceWallet),
         MainDestination(MomentumRoutes.Profile, "Profile", Icons.Outlined.Person),
     )
     val showBottomBar = currentDestination?.route in mainDestinations.map { it.route }
@@ -195,9 +199,6 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                 )
             }
             composable(MomentumRoutes.Insights) { InsightsScreen() }
-            composable(MomentumRoutes.Goals) {
-                GoalsScreen(onCreateGoal = { navController.navigate(MomentumRoutes.NewGoal) })
-            }
             composable(MomentumRoutes.ProfileGoals) {
                 GoalsScreen(
                     onCreateGoal = { navController.navigate(MomentumRoutes.NewGoal) },
@@ -216,8 +217,12 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                     onOpenInsights = { navController.navigate(MomentumRoutes.Insights) },
                     onOpenJournal = { navController.navigate(MomentumRoutes.Journal) },
                     onOpenFinance = { navController.navigate(MomentumRoutes.Finance) },
+                    onOpenAccount = { navController.navigate(MomentumRoutes.Account) },
                     viewModel = viewModel,
                 )
+            }
+            composable(MomentumRoutes.Account) {
+                AccountScreen(onBack = { navController.popBackStack() })
             }
             composable(MomentumRoutes.Calendar) {
                 CalendarScreen(onBack = { navController.popBackStack() })
