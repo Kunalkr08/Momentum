@@ -60,7 +60,7 @@ fun AccountScreen(
         }
 
         Text(
-            "Sign in to your Momentum account. Your current habits and finance records stay on this device; remote data sync will be added separately.",
+            "Sign in to sync your habits, goals, journal and finance data across devices. Momentum remains usable offline and syncs automatically when you reconnect.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )

@@ -13,6 +13,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import com.momentum.app.data.activity.ActivitySyncCoordinator
+import com.momentum.app.data.sync.SyncScheduler
 import javax.inject.Inject
 import com.momentum.app.core.designsystem.theme.MomentumTheme
 import com.momentum.app.domain.model.ThemeMode
@@ -21,6 +22,7 @@ import com.momentum.app.feature.profile.PreferencesViewModel
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var activitySyncCoordinator: ActivitySyncCoordinator
+    @Inject lateinit var syncScheduler: SyncScheduler
     private var preferencesLoaded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +52,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         activitySyncCoordinator.onForeground()
+        syncScheduler.enqueueNow()
     }
 
     override fun onStop() {

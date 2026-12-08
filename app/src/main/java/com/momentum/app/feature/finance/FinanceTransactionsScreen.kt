@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -244,7 +245,7 @@ fun FinanceTransactionDetailScreen(
     ) {
         item {
             FinanceHeader(
-                title = "Transaction",
+                title = "Transaction details",
                 subtitle = "Finance / transactions",
                 onBack = onBack,
                 action = {
@@ -406,21 +407,28 @@ fun FinanceTransactionEditorScreen(
                 onBack = onBack,
             )
         }
+        item {
+            Text("Record an expense or income in INR.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (!loaded) {
             item { Text("Loading transaction…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     FinanceTransactionType.entries.forEach { type ->
-                        FilterChip(
-                            selected = transactionType == type,
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (transactionType == type) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
                             onClick = {
                                 transactionType = type
                                 selectedCategoryId = null
                             },
-                            label = { Text(type.name.lowercase().replaceFirstChar(Char::uppercase)) },
-                            modifier = Modifier.weight(1f),
-                        )
+                        ) {
+                            Text(type.name.lowercase().replaceFirstChar(Char::uppercase), modifier = Modifier.padding(vertical = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = if (transactionType == type) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     }
                 }
             }

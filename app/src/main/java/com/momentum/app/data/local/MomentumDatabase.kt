@@ -16,6 +16,9 @@ import com.momentum.app.data.local.dao.HabitLogDao
 import com.momentum.app.data.local.dao.ReminderDao
 import com.momentum.app.data.local.dao.FinanceDao
 import com.momentum.app.data.local.dao.ActivityDao
+import com.momentum.app.data.local.dao.SyncIdentityDao
+import com.momentum.app.data.local.dao.SyncMetadataDao
+import com.momentum.app.data.local.dao.SyncOutboxDao
 import com.momentum.app.data.local.entity.CategoryEntity
 import com.momentum.app.data.local.entity.DailyJournalEntity
 import com.momentum.app.data.local.entity.GoalEntity
@@ -30,6 +33,9 @@ import com.momentum.app.data.local.entity.FinanceTransactionEntity
 import com.momentum.app.data.local.entity.DailyActivityEntity
 import com.momentum.app.data.local.entity.ActivitySettingsEntity
 import com.momentum.app.data.local.entity.HourlyActivityEntity
+import com.momentum.app.data.local.entity.SyncIdentityEntity
+import com.momentum.app.data.local.entity.SyncMetadataEntity
+import com.momentum.app.data.local.entity.SyncOutboxEntity
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
@@ -51,8 +57,11 @@ import java.util.Locale
         DailyActivityEntity::class,
         ActivitySettingsEntity::class,
         HourlyActivityEntity::class,
+        SyncIdentityEntity::class,
+        SyncOutboxEntity::class,
+        SyncMetadataEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -65,12 +74,16 @@ abstract class MomentumDatabase : RoomDatabase() {
     abstract fun dailyJournalDao(): DailyJournalDao
     abstract fun financeDao(): FinanceDao
     abstract fun activityDao(): ActivityDao
+    abstract fun syncIdentityDao(): SyncIdentityDao
+    abstract fun syncOutboxDao(): SyncOutboxDao
+    abstract fun syncMetadataDao(): SyncMetadataDao
 
     companion object {
         fun create(context: Context): MomentumDatabase =
             Room.databaseBuilder(context, MomentumDatabase::class.java, "momentum.db")
                 .addMigrations(MIGRATION_1_2)
                 .addMigrations(MIGRATION_2_3)
+                .addMigrations(MIGRATION_3_4)
                 .addCallback(DevelopmentSeedCallback())
                 .build()
 
@@ -196,6 +209,63 @@ abstract class MomentumDatabase : RoomDatabase() {
                     "CREATE INDEX IF NOT EXISTS index_activity_hourly_dateKey " +
                         "ON activity_hourly(dateKey)",
                 )
+            }
+        }
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS sync_identities (
+                        entityType TEXT NOT NULL,
+                        localKey TEXT NOT NULL,
+                        remoteId TEXT NOT NULL,
+                        serverVersion INTEGER,
+                        lastSyncedPayloadJson TEXT,
+                        tombstone INTEGER NOT NULL,
+                        PRIMARY KEY(entityType, localKey)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_sync_identities_entityType_remoteId " +
+                        "ON sync_identities(entityType, remoteId)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS sync_outbox (
+                        mutationId TEXT NOT NULL PRIMARY KEY,
+                        entityType TEXT NOT NULL,
+                        localKey TEXT NOT NULL,
+                        remoteId TEXT NOT NULL,
+                        operation TEXT NOT NULL,
+                        baseVersion INTEGER,
+                        payloadJson TEXT NOT NULL,
+                        state TEXT NOT NULL,
+                        errorCode TEXT,
+                        errorMessage TEXT,
+                        createdAtEpochMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_sync_outbox_state_createdAtEpochMillis " +
+                        "ON sync_outbox(state, createdAtEpochMillis)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_sync_outbox_entityType_localKey " +
+                        "ON sync_outbox(entityType, localKey)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS sync_metadata (
+                        id INTEGER NOT NULL PRIMARY KEY,
+                        cursor INTEGER NOT NULL,
+                        lastSynchronizedAtEpochMillis INTEGER
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("INSERT OR IGNORE INTO sync_metadata(id, cursor) VALUES (1, 0)")
             }
         }
     }

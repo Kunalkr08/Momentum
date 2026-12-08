@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.momentum.app.domain.repository.AccountOperationException
 import com.momentum.app.domain.repository.AccountRepository
+import com.momentum.app.data.sync.SyncScheduler
 import com.momentum.app.domain.repository.RemoteAccount
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -33,6 +34,7 @@ data class AccountUiState(
 @HiltViewModel
 class AccountViewModel @Inject constructor(
     private val repository: AccountRepository,
+    private val syncScheduler: SyncScheduler,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(AccountUiState())
     val state: StateFlow<AccountUiState> = mutableState.asStateFlow()
@@ -46,6 +48,7 @@ class AccountViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 repository.restoreSession()
+                if (repository.currentAccount.value != null) syncScheduler.enqueueNow()
             } catch (exception: AccountOperationException) {
                 mutableState.update { it.copy(error = exception.message) }
             } finally {
@@ -97,6 +100,7 @@ class AccountViewModel @Inject constructor(
                 } else {
                     repository.signIn(form.email, form.password)
                 }
+                syncScheduler.enqueueNow()
                 mutableState.update { it.copy(password = "", isLoading = false) }
             } catch (exception: AccountOperationException) {
                 mutableState.update { it.copy(error = exception.message, isLoading = false) }

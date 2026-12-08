@@ -66,10 +66,10 @@ private val DarkColorScheme = darkColorScheme(
 
 private val MomentumShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(17.dp),
+    extraLarge = RoundedCornerShape(22.dp),
 )
 
 object MomentumSpacing {

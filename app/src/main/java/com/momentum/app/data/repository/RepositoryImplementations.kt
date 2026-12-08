@@ -13,6 +13,7 @@ import com.momentum.app.data.local.dao.HabitDao
 import com.momentum.app.data.local.dao.HabitLogDao
 import com.momentum.app.data.local.dao.ReminderDao
 import com.momentum.app.data.local.entity.GoalMilestoneEntity
+import com.momentum.app.data.sync.SyncScheduler
 import com.momentum.app.domain.model.Category
 import com.momentum.app.domain.model.DailyJournal
 import com.momentum.app.domain.model.Goal
@@ -32,6 +33,7 @@ import java.time.LocalDate
 
 class HabitRepositoryImpl @Inject constructor(
     private val dao: HabitDao,
+    private val syncScheduler: SyncScheduler,
 ) : HabitRepository {
     override fun observeHabits(includeArchived: Boolean): Flow<List<Habit>> =
         (if (includeArchived) dao.observeAll() else dao.observeActiveAndPaused()).map { rows ->
@@ -53,14 +55,17 @@ class HabitRepositoryImpl @Inject constructor(
         require(habit.targetCountPerWeek > 0) { "Weekly target must be greater than zero." }
         java.time.ZoneId.of(habit.timeZoneId)
         dao.upsert(habit.toEntity())
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun archiveHabit(id: String) {
         dao.archive(id, System.currentTimeMillis())
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun deleteHabit(id: String) {
         dao.delete(id)
+        syncScheduler.enqueueNow()
     }
 }
 
@@ -68,6 +73,7 @@ class HabitLogRepositoryImpl @Inject constructor(
     private val database: MomentumDatabase,
     private val habitDao: HabitDao,
     private val logDao: HabitLogDao,
+    private val syncScheduler: SyncScheduler,
 ) : HabitLogRepository {
     override fun observeAllLogs(fromDateKey: String, toDateKey: String): Flow<List<HabitLog>> {
         requireValidDateRange(fromDateKey, toDateKey)
@@ -98,11 +104,13 @@ class HabitLogRepositoryImpl @Inject constructor(
     override suspend fun saveLog(log: HabitLog) {
         validateLog(log)
         logDao.upsert(log.toEntity())
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun deleteLog(habitId: String, dateKey: String) {
         LocalDate.parse(dateKey)
         logDao.delete(habitId, dateKey)
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun recordProgress(
@@ -112,7 +120,8 @@ class HabitLogRepositoryImpl @Inject constructor(
         startTimeMinutes: Int?,
         endTimeMinutes: Int?,
         note: String?,
-    ): HabitLog = database.withTransaction {
+    ): HabitLog {
+        val result = database.withTransaction {
         LocalDate.parse(dateKey)
         require(value.isFinite() && value >= 0.0) { "Progress must be a finite, non-negative value." }
         requireTime(startTimeMinutes)
@@ -140,11 +149,14 @@ class HabitLogRepositoryImpl @Inject constructor(
             recordedAtEpochMillis = System.currentTimeMillis(),
         )
         logDao.upsert(log.toEntity())
-        log
+            log
+        }
+        syncScheduler.enqueueNow()
+        return result
     }
 
-    override suspend fun skipDay(habitId: String, dateKey: String, note: String?): HabitLog =
-        database.withTransaction {
+    override suspend fun skipDay(habitId: String, dateKey: String, note: String?): HabitLog {
+        val result = database.withTransaction {
             LocalDate.parse(dateKey)
             val habit = requireNotNull(habitDao.getById(habitId)) { "Habit '$habitId' does not exist." }
             val previous = logDao.get(habitId, dateKey)
@@ -163,6 +175,9 @@ class HabitLogRepositoryImpl @Inject constructor(
             logDao.upsert(log.toEntity())
             log
         }
+        syncScheduler.enqueueNow()
+        return result
+    }
 
     private fun validateLog(log: HabitLog) {
         LocalDate.parse(log.dateKey)
@@ -183,21 +198,29 @@ class HabitLogRepositoryImpl @Inject constructor(
     }
 }
 
-class CategoryRepositoryImpl @Inject constructor(private val dao: CategoryDao) : CategoryRepository {
+class CategoryRepositoryImpl @Inject constructor(
+    private val dao: CategoryDao,
+    private val syncScheduler: SyncScheduler,
+) : CategoryRepository {
     override fun observeCategories(): Flow<List<Category>> =
         dao.observeAll().map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun saveCategory(category: Category) {
         require(category.name.isNotBlank()) { "Category name cannot be blank." }
         dao.upsert(category.toEntity())
+        syncScheduler.enqueueNow()
     }
 
-    override suspend fun deleteCategory(id: String) = dao.delete(id)
+    override suspend fun deleteCategory(id: String) {
+        dao.delete(id)
+        syncScheduler.enqueueNow()
+    }
 }
 
 class GoalRepositoryImpl @Inject constructor(
     private val database: MomentumDatabase,
     private val dao: GoalDao,
+    private val syncScheduler: SyncScheduler,
 ) : GoalRepository {
     override fun observeGoals(): Flow<List<Goal>> =
         dao.observeAll().map { goals -> goals.map { it.toDomain() } }
@@ -232,12 +255,19 @@ class GoalRepositoryImpl @Inject constructor(
             dao.deleteHabitLinks(goal.id)
             if (goal.linkedHabitIds.isNotEmpty()) dao.insertHabitLinks(goal.toHabitLinks())
         }
+        syncScheduler.enqueueNow()
     }
 
-    override suspend fun deleteGoal(id: String) = dao.delete(id)
+    override suspend fun deleteGoal(id: String) {
+        dao.delete(id)
+        syncScheduler.enqueueNow()
+    }
 }
 
-class ReminderRepositoryImpl @Inject constructor(private val dao: ReminderDao) : ReminderRepository {
+class ReminderRepositoryImpl @Inject constructor(
+    private val dao: ReminderDao,
+    private val syncScheduler: SyncScheduler,
+) : ReminderRepository {
     override fun observeReminders(habitId: String): Flow<List<Reminder>> =
         dao.observeForHabit(habitId).map { rows -> rows.map { it.toDomain() } }
 
@@ -248,12 +278,19 @@ class ReminderRepositoryImpl @Inject constructor(private val dao: ReminderDao) :
         require(reminder.timeMinutes in 0..1439) { "Reminder time must be a minute of the day." }
         require(reminder.daysOfWeekMask in 0..127) { "Reminder weekday mask must use only seven bits." }
         dao.upsert(reminder.toEntity())
+        syncScheduler.enqueueNow()
     }
 
-    override suspend fun deleteReminder(id: String) = dao.delete(id)
+    override suspend fun deleteReminder(id: String) {
+        dao.delete(id)
+        syncScheduler.enqueueNow()
+    }
 }
 
-class DailyJournalRepositoryImpl @Inject constructor(private val dao: DailyJournalDao) : DailyJournalRepository {
+class DailyJournalRepositoryImpl @Inject constructor(
+    private val dao: DailyJournalDao,
+    private val syncScheduler: SyncScheduler,
+) : DailyJournalRepository {
     override fun observeJournal(fromDateKey: String, toDateKey: String): Flow<List<DailyJournal>> {
         requireValidDateRange(fromDateKey, toDateKey)
         return dao.observeRange(fromDateKey, toDateKey).map { rows -> rows.map { it.toDomain() } }
@@ -268,11 +305,13 @@ class DailyJournalRepositoryImpl @Inject constructor(private val dao: DailyJourn
         LocalDate.parse(entry.dateKey)
         require(entry.mood == null || entry.mood in 1..5) { "Mood must be between 1 and 5." }
         dao.upsert(entry.toEntity())
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun deleteEntry(dateKey: String) {
         LocalDate.parse(dateKey)
         dao.delete(dateKey)
+        syncScheduler.enqueueNow()
     }
 
     private fun requireValidDateRange(from: String, to: String) {

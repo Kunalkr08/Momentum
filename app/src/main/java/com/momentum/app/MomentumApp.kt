@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -32,11 +34,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.momentum.app.feature.calendar.CalendarScreen
-<<<<<<< HEAD
 import com.momentum.app.feature.activity.ActivityDashboardScreen
-=======
 import com.momentum.app.feature.account.AccountScreen
->>>>>>> e9a88c2 (Connect Android account authentication)
 import com.momentum.app.feature.dashboard.TodayScreen
 import com.momentum.app.feature.goals.GoalEditorScreen
 import com.momentum.app.feature.goals.GoalsScreen
@@ -64,6 +63,7 @@ private object MomentumRoutes {
     const val Today = "today"
     const val Habits = "habits"
     const val Insights = "insights"
+    const val Goals = "goals"
     const val ProfileGoals = "profile/goals"
     const val NewGoal = "goal/new"
     const val Profile = "profile"
@@ -104,10 +104,27 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
         MainDestination(MomentumRoutes.Today, "Today", Icons.Outlined.Home),
         MainDestination(MomentumRoutes.Habits, "Habits", Icons.Outlined.CheckCircle),
         MainDestination(MomentumRoutes.Insights, "Insights", Icons.Outlined.BarChart),
+        MainDestination(MomentumRoutes.Goals, "Goals", Icons.Outlined.Flag),
         MainDestination(MomentumRoutes.Finance, "Finance", Icons.Outlined.AccountBalanceWallet),
         MainDestination(MomentumRoutes.Profile, "Profile", Icons.Outlined.Person),
     )
     val showBottomBar = currentDestination?.route in mainDestinations.map { it.route }
+    val isMainTab = currentDestination?.route in mainDestinations.map { it.route }
+
+    fun navigateToMain(route: String) {
+        if (currentDestination?.route == route) return
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    BackHandler(enabled = isMainTab && currentDestination?.route != MomentumRoutes.Today) {
+        navigateToMain(MomentumRoutes.Today)
+    }
     LaunchedEffect(
         preferencesState.isLoading,
         preferencesState.preferences.onboardingComplete,
@@ -145,16 +162,10 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
-                                    navController.navigate(destination.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
+                                    navigateToMain(destination.route)
                                 },
                                 icon = { Icon(destination.icon, contentDescription = destination.label) },
-                                label = { Text(destination.label) },
+                                label = { Text(destination.label, style = MaterialTheme.typography.labelSmall) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = MaterialTheme.colorScheme.primary,
                                     selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -183,6 +194,7 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                 TodayScreen(
                     onOpenHabit = { id -> navController.navigate("habit/$id") },
                     onAddHabit = { navController.navigate(MomentumRoutes.NewHabit) },
+                    onOpenHabits = { navController.navigate(MomentumRoutes.Habits) },
                     onOpenCalendar = { navController.navigate(MomentumRoutes.Calendar) },
                     onOpenReview = { navController.navigate(MomentumRoutes.WeeklyReview) },
                     onOpenJournal = { navController.navigate(MomentumRoutes.Journal) },
@@ -199,6 +211,12 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                 )
             }
             composable(MomentumRoutes.Insights) { InsightsScreen() }
+            composable(MomentumRoutes.Goals) {
+                GoalsScreen(
+                    onCreateGoal = { navController.navigate(MomentumRoutes.NewGoal) },
+                    onBack = null,
+                )
+            }
             composable(MomentumRoutes.ProfileGoals) {
                 GoalsScreen(
                     onCreateGoal = { navController.navigate(MomentumRoutes.NewGoal) },

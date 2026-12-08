@@ -1,6 +1,8 @@
 package com.momentum.app.feature.dashboard
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -54,33 +57,41 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.momentum.app.core.designsystem.components.HabitGlyph
-import com.momentum.app.core.designsystem.components.SectionHeader
-import com.momentum.app.feature.activity.ActivitySummaryCard
+import com.momentum.app.core.designsystem.components.MomentumIconBadge
+import com.momentum.app.core.designsystem.components.MomentumMasthead
+import com.momentum.app.core.designsystem.components.MomentumSurface
 import com.momentum.app.domain.model.DayCompletionState
 import com.momentum.app.domain.model.HabitFrequency
 import com.momentum.app.domain.model.HabitLogStatus
 import com.momentum.app.domain.model.HabitTrackingType
+import com.momentum.app.feature.finance.FinanceViewModel
+import com.momentum.app.feature.finance.formatRupees
 import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.min
 
 @Composable
 fun TodayScreen(
     onOpenHabit: (String) -> Unit,
     onAddHabit: () -> Unit,
+    onOpenHabits: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenReview: () -> Unit,
     onOpenJournal: () -> Unit,
     onOpenActivity: () -> Unit,
     viewModel: TodayViewModel = hiltViewModel(),
+    financeViewModel: FinanceViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val financeState by financeViewModel.state.collectAsState()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshToday() }
     var loggingHabit by remember { mutableStateOf<HabitTileUi?>(null) }
     val greeting = when (java.time.LocalTime.now().hour) {
@@ -89,120 +100,101 @@ fun TodayScreen(
         else -> "Good evening,"
     }
 
+    val groupedHabits = remember(state.habits, state.categories) {
+        state.habits.groupBy { tile ->
+            state.categories.firstOrNull { it.id == tile.habit.categoryId }?.name ?: "Personal growth"
+        }
+    }
+    val spentToday = financeState.transactions
+        .filter { transaction ->
+            transaction.type == com.momentum.app.domain.model.FinanceTransactionType.EXPENSE &&
+                java.time.Instant.ofEpochMilli(transaction.dateTimeEpochMillis)
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate() == state.date
+        }
+        .sumOf { it.amountMinor }
+    val budgetLeft = financeState.budgets.sumOf { it.limitMinor } -
+        financeState.transactions.filter { it.type == com.momentum.app.domain.model.FinanceTransactionType.EXPENSE }
+            .sumOf { it.amountMinor }
+
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(17.dp),
     ) {
+        item { MomentumMasthead(onCalendar = onOpenCalendar) }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        state.date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (state.displayName.isBlank()) greeting else "$greeting ${state.displayName}.",
-                        style = MaterialTheme.typography.headlineLarge,
-                    )
-                    Text(
-                        "A little progress adds up.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = onAddHabit) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Add a habit")
-                }
-            }
-        }
-
-        item {
-            WeekStrip(
-                selectedDate = state.date,
-                onSelectDate = viewModel::selectDate,
-            )
-        }
-
-        state.error?.let { error ->
-            item { Text(error, color = MaterialTheme.colorScheme.error) }
-        }
-
-        item {
-            DailyProgressCard(
-                completed = state.completedCount,
-                total = state.dueHabits.size,
-                progress = state.completionFraction,
-                onCalendar = onOpenCalendar,
-            )
-        }
-
-        item {
-            ActivitySummaryCard(onClick = onOpenActivity)
-        }
-
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionHeader("Today's habits", trailing = "${state.habits.size} active")
-            }
-        }
-
-        if (state.isLoading) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
-            }
-        } else if (state.habits.isEmpty()) {
-            item {
-                EmptyHabitsCard(onAddHabit)
-            }
-        } else {
-            items(state.habits, key = { it.habit.id }) { tile ->
-                HabitProgressRow(
-                    tile = tile,
-                    categoryName = state.categories.firstOrNull { it.id == tile.habit.categoryId }?.name,
-                    onOpen = { onOpenHabit(tile.habit.id) },
-                    onSkip = { viewModel.skipDay(tile.habit) },
-                    onComplete = {
-                        if (tile.habit.trackingType == HabitTrackingType.BOOLEAN) {
-                            viewModel.toggleBoolean(tile.habit, tile.log)
-                        } else {
-                            loggingHabit = tile
-                        }
-                    },
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    state.date.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH)).uppercase(Locale.ENGLISH),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    letterSpacing = 1.45.sp,
+                )
+                Text(
+                    "$greeting ${state.displayName.ifBlank { "there" }}.",
+                    style = MaterialTheme.typography.headlineLarge,
                 )
             }
         }
-
+        state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("Your rhythm")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickAction(
-                        title = "Calendar",
-                        icon = Icons.Outlined.CalendarMonth,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenCalendar,
-                    )
-                    QuickAction(
-                        title = "Weekly review",
-                        icon = Icons.Outlined.CheckCircle,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenReview,
-                    )
-                    QuickAction(
-                        title = "Journal",
-                        icon = Icons.Outlined.EditNote,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenJournal,
+            DailyMomentumCard(
+                completed = state.completedCount,
+                total = state.dueHabits.size,
+                progress = state.completionFraction,
+            )
+        }
+        item {
+            MomentumSurface(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MomentumIconBadge("wallet", MaterialTheme.colorScheme.primary, size = 33.dp)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Finance", style = MaterialTheme.typography.titleMedium)
+                        Text("${formatRupees(spentToday)} spent today", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("${formatRupees(budgetLeft)} left", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("${state.date.month.name.take(3).lowercase().replaceFirstChar(Char::uppercase)} budget", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Open finance", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Today’s plan", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Row(
+                    modifier = Modifier.clickable(onClick = onOpenHabits),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("All habits", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        if (state.isLoading) {
+            item { Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+        } else if (groupedHabits.isEmpty()) {
+            item { EmptyHabitsCard(onAddHabit) }
+        } else {
+            groupedHabits.toList().forEach { (category, tiles) ->
+                item(key = category) {
+                    TodayPlanGroup(
+                        category = category,
+                        tiles = tiles,
+                        onOpenHabit = onOpenHabit,
+                        onComplete = { tile ->
+                            if (tile.habit.trackingType == HabitTrackingType.BOOLEAN) viewModel.toggleBoolean(tile.habit, tile.log)
+                            else loggingHabit = tile
+                        },
                     )
                 }
             }
@@ -218,6 +210,91 @@ fun TodayScreen(
                 loggingHabit = null
             },
         )
+    }
+}
+
+@Composable
+private fun DailyMomentumCard(completed: Int, total: Int, progress: Float) {
+    MomentumSurface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("DAILY MOMENTUM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.45.sp)
+                    Text("$completed of $total", style = MaterialTheme.typography.headlineMedium)
+                    Text("habits complete", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Box(modifier = Modifier.size(100.dp), contentAlignment = Alignment.Center) {
+                    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    val progressColor = MaterialTheme.colorScheme.primary
+                    Canvas(Modifier.fillMaxWidth().size(100.dp)) {
+                        val stroke = 8.dp.toPx()
+                        drawArc(trackColor, -90f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                        drawArc(progressColor, -90f, 360f * progress.coerceIn(0f, 1f), false, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                    }
+                    Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("ϟ", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text("5-day streak", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                listOf("T", "W", "T", "F", "S", "S", "M").forEachIndexed { index, day ->
+                    val active = index >= (7 - min(7, total.coerceAtLeast(0)))
+                    Surface(modifier = Modifier.size(19.dp), shape = RoundedCornerShape(5.dp), color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer) {
+                        Box(contentAlignment = Alignment.Center) { Text(day, style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayPlanGroup(
+    category: String,
+    tiles: List<HabitTileUi>,
+    onOpenHabit: (String) -> Unit,
+    onComplete: (HabitTileUi) -> Unit,
+) {
+    val completed = tiles.count { it.completionState == DayCompletionState.COMPLETED }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(category.uppercase(Locale.ENGLISH), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.45.sp, modifier = Modifier.weight(1f))
+            Text("$completed/${tiles.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        MomentumSurface(modifier = Modifier.fillMaxWidth()) {
+            Column {
+                tiles.forEachIndexed { index, tile ->
+                    TodayPlanRow(tile = tile, onOpen = { onOpenHabit(tile.habit.id) }, onComplete = { onComplete(tile) })
+                    if (index < tiles.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayPlanRow(tile: HabitTileUi, onOpen: () -> Unit, onComplete: () -> Unit) {
+    val complete = tile.completionState == DayCompletionState.COMPLETED
+    val accent = runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(tile.habit.colorHex)) }.getOrDefault(MaterialTheme.colorScheme.secondary)
+    Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        MomentumIconBadge(tile.habit.iconName, accent)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(tile.habit.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (complete) "${targetLabel(tile)} · complete" else targetLabel(tile), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Surface(modifier = Modifier.size(26.dp).clickable(onClick = onComplete), shape = RoundedCornerShape(10.dp), color = if (complete) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer) {
+            Box(contentAlignment = Alignment.Center) { Icon(if (complete) Icons.Outlined.Check else Icons.Outlined.Add, contentDescription = if (complete) "Undo ${tile.habit.name}" else "Log ${tile.habit.name}", modifier = Modifier.size(17.dp), tint = if (complete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary) }
+        }
     }
 }
 

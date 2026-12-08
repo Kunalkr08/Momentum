@@ -553,7 +553,7 @@ fun FinanceAnalyticsScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { FinanceHeader(title = "Financial analytics", subtitle = "Finance / analytics", onBack = onBack) }
+        item { FinanceHeader(title = "Financial analytics", subtitle = "Finance / reports", onBack = onBack) }
         item {
             FinanceMonthSelector(
                 label = state.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
