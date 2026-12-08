@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -47,12 +48,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.momentum.app.domain.model.HabitFrequency
 import com.momentum.app.domain.model.HabitTrackingType
 import com.momentum.app.domain.model.Reminder
+import com.momentum.app.core.designsystem.components.MomentumBackHeader
+import com.momentum.app.core.designsystem.components.MomentumSurface
 import kotlinx.coroutines.flow.collect
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.DayOfWeek
 import java.util.Locale
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun HabitEditorScreen(
@@ -99,59 +103,52 @@ fun HabitEditorScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Go back")
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    if (state.id == null) "CREATE ROUTINE" else "UPDATE ROUTINE",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    if (state.id == null) "New habit" else "Edit habit",
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-            }
-        }
-
-        OutlinedTextField(
-            value = state.name,
-            onValueChange = viewModel::updateName,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Habit name") },
-            placeholder = { Text("e.g. Read for 20 minutes") },
-            singleLine = true,
-            shape = MaterialTheme.shapes.large,
-        )
-        OutlinedTextField(
-            value = state.description,
-            onValueChange = viewModel::updateDescription,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("A note to yourself") },
-            minLines = 2,
-            maxLines = 4,
-            shape = MaterialTheme.shapes.large,
+        MomentumBackHeader(
+            eyebrow = "HABIT SETUP",
+            title = if (state.id == null) "New habit" else "Edit habit",
+            onBack = onBack,
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Category", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.categories.forEach { category ->
-                    FilterChip(
-                        selected = state.categoryId == category.id,
-                        onClick = {
-                            viewModel.updateCategory(if (state.categoryId == category.id) null else category.id)
-                        },
-                        label = { Text(category.name) },
-                    )
+        MomentumSurface(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("01 / BASICS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.2.sp)
+                OutlinedTextField(
+                    value = state.name,
+                    onValueChange = viewModel::updateName,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Habit name") },
+                    placeholder = { Text("e.g. Read for 20 minutes") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                )
+                OutlinedTextField(
+                    value = state.description,
+                    onValueChange = viewModel::updateDescription,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Description") },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(10.dp),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Category", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                    state.categories.firstOrNull { it.id == state.categoryId }?.let { Text(it.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    state.categories.forEach { category ->
+                        FilterChip(
+                            selected = state.categoryId == category.id,
+                            onClick = { viewModel.updateCategory(if (state.categoryId == category.id) null else category.id) },
+                            label = { Text(category.name) },
+                        )
+                    }
                 }
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("How will you track it?", style = MaterialTheme.typography.titleMedium)
+        MomentumSurface(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("02 / TRACKING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.2.sp)
             val types = listOf(
                 HabitTrackingType.BOOLEAN to "Done",
                 HabitTrackingType.NUMERIC to "Amount",
@@ -169,6 +166,7 @@ fun HabitEditorScreen(
                         )
                     }
                 }
+            }
             }
         }
 

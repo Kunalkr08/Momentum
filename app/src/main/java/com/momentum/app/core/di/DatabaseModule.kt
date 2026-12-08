@@ -12,6 +12,9 @@ import com.momentum.app.data.local.dao.HabitLogDao
 import com.momentum.app.data.local.dao.ReminderDao
 import com.momentum.app.data.local.dao.FinanceDao
 import com.momentum.app.data.local.dao.ActivityDao
+import com.momentum.app.data.local.dao.SyncIdentityDao
+import com.momentum.app.data.local.dao.SyncMetadataDao
+import com.momentum.app.data.local.dao.SyncOutboxDao
 import com.momentum.app.data.repository.ActivityRepositoryImpl
 import com.momentum.app.data.healthconnect.HealthConnectStepsDataSource
 import com.momentum.app.data.sensor.AndroidActivityPermissionChecker
@@ -74,6 +77,15 @@ object DatabaseProviders {
 
     @Provides
     fun provideActivityDao(database: MomentumDatabase): ActivityDao = database.activityDao()
+
+    @Provides
+    fun provideSyncIdentityDao(database: MomentumDatabase): SyncIdentityDao = database.syncIdentityDao()
+
+    @Provides
+    fun provideSyncOutboxDao(database: MomentumDatabase): SyncOutboxDao = database.syncOutboxDao()
+
+    @Provides
+    fun provideSyncMetadataDao(database: MomentumDatabase): SyncMetadataDao = database.syncMetadataDao()
 }
 
 @Module

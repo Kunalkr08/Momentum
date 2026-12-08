@@ -1,8 +1,10 @@
 package com.momentum.app.feature.finance
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,16 +28,19 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.momentum.app.domain.model.FinanceTransactionType
 import java.time.Instant
@@ -79,23 +84,23 @@ fun FinanceHomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            FinanceHeader(
-                title = "Finance",
-                subtitle = "06 / Personal finance",
-                onBack = onBack,
-                action = {
-                    IconButton(onClick = onAddTransaction) {
-                        Icon(Icons.Outlined.Add, contentDescription = "Add transaction")
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("06 / PERSONAL FINANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.25.sp)
+                    Text("Finance", style = MaterialTheme.typography.headlineLarge)
+                    Text("Track your spending, income and budget in INR.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    FinanceMonthSelector(
+                        label = state.month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault())),
+                        onPrevious = { viewModel.changeMonth(-1) },
+                        onNext = { viewModel.changeMonth(1) },
+                    )
+                    Surface(modifier = Modifier.size(34.dp), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primary, onClick = onAddTransaction) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Add transaction", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(8.dp))
                     }
-                },
-            )
-        }
-        item {
-            FinanceMonthSelector(
-                label = state.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
-                onPrevious = { viewModel.changeMonth(-1) },
-                onNext = { viewModel.changeMonth(1) },
-            )
+                }
+            }
         }
         if (state.isLoading) {
             item { CircularProgressIndicator() }
@@ -103,10 +108,7 @@ fun FinanceHomeScreen(
             item { Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error) }
         } else {
             item {
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                ) {
+                Surface(shape = RoundedCornerShape(17.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -174,6 +176,37 @@ fun FinanceHomeScreen(
                 }
             }
             item {
+                val categoryTotals = state.categories.mapNotNull { category ->
+                    val amount = expenses.filter { it.categoryId == category.id }.sumOf { it.amountMinor }
+                    category.takeIf { amount > 0 }?.let { it to amount }
+                }.sortedByDescending { it.second }
+                FinanceSurfaceCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Spending by category", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text("May 1–18", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (categoryTotals.isNotEmpty()) {
+                            Row(modifier = Modifier.fillMaxWidth().height(7.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                categoryTotals.take(5).forEachIndexed { index, (_, amount) ->
+                                    Box(modifier = Modifier.weight(amount.toFloat().coerceAtLeast(1f)).fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(if (index == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary))
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                categoryTotals.take(4).forEach { (category, amount) ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(category.name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                        Text(formatRupees(amount), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        } else {
+                            Text("Category spending will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -195,12 +228,21 @@ fun FinanceHomeScreen(
                     }
                 }
             } else {
-                items(state.transactions.take(5), key = { it.id }) { transaction ->
-                    FinanceTransactionRow(
-                        transaction = transaction,
-                        category = state.categories.find { it.id == transaction.categoryId },
-                        onClick = { onOpenTransaction(transaction.id) },
-                    )
+                item {
+                    FinanceSurfaceCard {
+                        Column {
+                            state.transactions.take(5).forEachIndexed { index, transaction ->
+                                FinanceTransactionRow(
+                                    transaction = transaction,
+                                    category = state.categories.find { it.id == transaction.categoryId },
+                                    onClick = { onOpenTransaction(transaction.id) },
+                                )
+                                if (index < state.transactions.take(5).lastIndex) {
+                                    androidx.compose.foundation.layout.Spacer(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

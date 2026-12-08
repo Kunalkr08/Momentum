@@ -6,6 +6,7 @@ import com.momentum.app.data.auth.EncryptedRefreshTokenStore
 import com.momentum.app.data.auth.RefreshTokenStore
 import com.momentum.app.data.remote.AccessTokenHolder
 import com.momentum.app.data.remote.AuthApi
+import com.momentum.app.data.remote.SyncApi
 import com.momentum.app.data.repository.AccountRepositoryImpl
 import com.momentum.app.domain.repository.AccountRepository
 import dagger.Binds
@@ -49,6 +50,10 @@ object NetworkProviders {
     @Provides
     @Singleton
     fun provideAuthApi(retrofit: Retrofit): AuthApi = retrofit.create(AuthApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSyncApi(retrofit: Retrofit): SyncApi = retrofit.create(SyncApi::class.java)
 }
 
 @Module

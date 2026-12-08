@@ -3,6 +3,7 @@ package com.momentum.app.data.repository
 import com.momentum.app.data.local.dao.FinanceDao
 import com.momentum.app.data.local.toDomain
 import com.momentum.app.data.local.toEntity
+import com.momentum.app.data.sync.SyncScheduler
 import com.momentum.app.domain.model.FinanceBudget
 import com.momentum.app.domain.model.FinanceCategory
 import com.momentum.app.domain.model.FinanceTransaction
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.map
 
 class FinanceRepositoryImpl @Inject constructor(
     private val dao: FinanceDao,
+    private val syncScheduler: SyncScheduler,
 ) : FinanceRepository {
     override fun observeCategories(): Flow<List<FinanceCategory>> =
         dao.observeCategories().map { rows -> rows.map { it.toDomain() } }
@@ -58,9 +60,13 @@ class FinanceRepositoryImpl @Inject constructor(
             }
         }
         dao.upsertTransaction(transaction.copy(merchant = transaction.merchant.trim()).toEntity())
+        syncScheduler.enqueueNow()
     }
 
-    override suspend fun deleteTransaction(id: String) = dao.deleteTransaction(id)
+    override suspend fun deleteTransaction(id: String) {
+        dao.deleteTransaction(id)
+        syncScheduler.enqueueNow()
+    }
 
     override suspend fun saveCategory(category: FinanceCategory) {
         require(category.name.isNotBlank()) { "Category name cannot be blank." }
@@ -68,11 +74,13 @@ class FinanceRepositoryImpl @Inject constructor(
             "Choose a valid six-digit hex color."
         }
         dao.upsertCategory(category.copy(name = category.name.trim()).toEntity())
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun deleteCategory(id: String) {
         require(dao.getCategory(id)?.isCustom == true) { "Only custom categories can be deleted." }
         dao.deleteCategory(id)
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun saveBudget(budget: FinanceBudget) {
@@ -83,7 +91,11 @@ class FinanceRepositoryImpl @Inject constructor(
             "Budgets can only be set for expense categories."
         }
         dao.upsertBudget(budget.toEntity())
+        syncScheduler.enqueueNow()
     }
 
-    override suspend fun deleteBudget(id: String) = dao.deleteBudget(id)
+    override suspend fun deleteBudget(id: String) {
+        dao.deleteBudget(id)
+        syncScheduler.enqueueNow()
+    }
 }

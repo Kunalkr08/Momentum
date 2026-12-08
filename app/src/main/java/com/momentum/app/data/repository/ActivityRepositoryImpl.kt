@@ -6,6 +6,7 @@ import com.momentum.app.data.local.dao.ActivityDao
 import com.momentum.app.data.local.entity.ActivitySettingsEntity
 import com.momentum.app.data.local.toDomain
 import com.momentum.app.data.local.toEntity
+import com.momentum.app.data.sync.SyncScheduler
 import com.momentum.app.domain.model.ActivityDataSource
 import com.momentum.app.domain.model.ActivitySettings
 import com.momentum.app.domain.model.DailyActivity
@@ -24,6 +25,7 @@ class ActivityRepositoryImpl @Inject constructor(
     private val database: MomentumDatabase,
     private val dao: ActivityDao,
     private val calculateSensorStepDelta: CalculateSensorStepDelta,
+    private val syncScheduler: SyncScheduler,
 ) : ActivityRepository {
     override fun observeActivity(date: LocalDate): Flow<DailyActivity?> =
         dao.observeActivity(date.toString()).map { it?.toDomain() }
@@ -62,6 +64,7 @@ class ActivityRepositoryImpl @Inject constructor(
             dao.upsertSettings(settings.toEntity(previous))
             dao.updateStepGoal(LocalDate.now().toString(), settings.dailyStepGoal)
         }
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun saveHealthConnectDay(
@@ -94,6 +97,7 @@ class ActivityRepositoryImpl @Inject constructor(
             dao.deleteHourly(date.toString())
             if (hourlySteps.isNotEmpty()) dao.upsertHourly(hourlySteps.map { it.toEntity() })
         }
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun recordSensorReading(reading: SensorStepReading) {
@@ -156,6 +160,7 @@ class ActivityRepositoryImpl @Inject constructor(
                 ),
             )
         }
+        syncScheduler.enqueueNow()
     }
 
     private suspend fun settingsEntity(): ActivitySettingsEntity {

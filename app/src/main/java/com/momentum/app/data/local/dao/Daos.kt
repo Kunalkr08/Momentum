@@ -29,6 +29,9 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY sortOrder, name")
     fun observeAll(): Flow<List<CategoryEntity>>
 
+    @Query("SELECT * FROM categories ORDER BY sortOrder, name")
+    suspend fun getAll(): List<CategoryEntity>
+
     @Upsert
     suspend fun upsert(category: CategoryEntity)
 
@@ -43,6 +46,9 @@ interface HabitDao {
 
     @Query("SELECT * FROM habits ORDER BY createdAtEpochMillis, name")
     fun observeAll(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habits ORDER BY createdAtEpochMillis, name")
+    suspend fun getAll(): List<HabitEntity>
 
     @Query("SELECT * FROM habits WHERE id = :id LIMIT 1")
     fun observeById(id: String): Flow<HabitEntity?>
@@ -64,6 +70,9 @@ interface HabitDao {
 interface HabitLogDao {
     @Query("SELECT * FROM habit_logs WHERE dateKey BETWEEN :fromDateKey AND :toDateKey ORDER BY dateKey")
     fun observeAllInRange(fromDateKey: String, toDateKey: String): Flow<List<HabitLogEntity>>
+
+    @Query("SELECT * FROM habit_logs ORDER BY dateKey, habitId")
+    suspend fun getAll(): List<HabitLogEntity>
 
     @Query("SELECT * FROM habit_logs WHERE dateKey = :dateKey ORDER BY habitId")
     fun observeForDate(dateKey: String): Flow<List<HabitLogEntity>>
@@ -92,6 +101,10 @@ interface GoalDao {
     @Transaction
     @Query("SELECT * FROM goals ORDER BY startDateKey DESC")
     fun observeAll(): Flow<List<GoalWithRelations>>
+
+    @Transaction
+    @Query("SELECT * FROM goals ORDER BY startDateKey DESC")
+    suspend fun getAll(): List<GoalWithRelations>
 
     @Transaction
     @Query("SELECT * FROM goals WHERE id = :id LIMIT 1")
@@ -130,6 +143,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE enabled = 1 ORDER BY timeMinutes")
     suspend fun getEnabled(): List<ReminderEntity>
 
+    @Query("SELECT * FROM reminders ORDER BY habitId, timeMinutes")
+    suspend fun getAll(): List<ReminderEntity>
+
     @Upsert
     suspend fun upsert(reminder: ReminderEntity)
 
@@ -141,6 +157,9 @@ interface ReminderDao {
 interface DailyJournalDao {
     @Query("SELECT * FROM daily_journal WHERE dateKey BETWEEN :fromDateKey AND :toDateKey ORDER BY dateKey DESC")
     fun observeRange(fromDateKey: String, toDateKey: String): Flow<List<DailyJournalEntity>>
+
+    @Query("SELECT * FROM daily_journal ORDER BY dateKey")
+    suspend fun getAll(): List<DailyJournalEntity>
 
     @Query("SELECT * FROM daily_journal WHERE dateKey = :dateKey LIMIT 1")
     fun observeEntry(dateKey: String): Flow<DailyJournalEntity?>
@@ -163,11 +182,20 @@ interface ActivityDao {
     @Query("SELECT * FROM daily_activity WHERE dateKey = :dateKey LIMIT 1")
     suspend fun getActivity(dateKey: String): DailyActivityEntity?
 
+    @Query("SELECT * FROM daily_activity ORDER BY dateKey")
+    suspend fun getAllActivity(): List<DailyActivityEntity>
+
+    @Query("DELETE FROM daily_activity WHERE dateKey = :dateKey")
+    suspend fun deleteActivity(dateKey: String)
+
     @Query("SELECT * FROM activity_hourly WHERE dateKey = :dateKey ORDER BY hourStartEpochMillis")
     fun observeHourly(dateKey: String): Flow<List<HourlyActivityEntity>>
 
     @Query("SELECT * FROM activity_hourly WHERE dateKey = :dateKey ORDER BY hourStartEpochMillis")
     suspend fun getHourly(dateKey: String): List<HourlyActivityEntity>
+
+    @Query("SELECT * FROM activity_hourly ORDER BY dateKey, hourStartEpochMillis")
+    suspend fun getAllHourly(): List<HourlyActivityEntity>
 
     @Query("SELECT * FROM activity_settings WHERE id = 1 LIMIT 1")
     fun observeSettings(): Flow<ActivitySettingsEntity?>
@@ -199,6 +227,9 @@ interface FinanceDao {
     @Query("SELECT * FROM finance_categories ORDER BY transactionType, sortOrder, name")
     fun observeCategories(): Flow<List<FinanceCategoryEntity>>
 
+    @Query("SELECT * FROM finance_categories ORDER BY transactionType, sortOrder, name")
+    suspend fun getAllCategories(): List<FinanceCategoryEntity>
+
     @Query("SELECT * FROM finance_categories WHERE id = :id LIMIT 1")
     suspend fun getCategory(id: String): FinanceCategoryEntity?
 
@@ -227,8 +258,14 @@ interface FinanceDao {
     @Query("SELECT * FROM finance_transactions WHERE id = :id LIMIT 1")
     suspend fun getTransaction(id: String): FinanceTransactionEntity?
 
+    @Query("SELECT * FROM finance_transactions ORDER BY dateTimeEpochMillis DESC")
+    suspend fun getAllTransactions(): List<FinanceTransactionEntity>
+
     @Query("SELECT * FROM finance_budgets WHERE monthKey = :monthKey ORDER BY categoryId")
     fun observeBudgets(monthKey: String): Flow<List<FinanceBudgetEntity>>
+
+    @Query("SELECT * FROM finance_budgets ORDER BY monthKey, categoryId")
+    suspend fun getAllBudgets(): List<FinanceBudgetEntity>
 
     @Upsert
     suspend fun upsertTransaction(transaction: FinanceTransactionEntity)

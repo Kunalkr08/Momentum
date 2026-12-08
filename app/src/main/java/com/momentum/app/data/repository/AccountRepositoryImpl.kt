@@ -21,6 +21,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 
 @Singleton
@@ -31,9 +33,12 @@ class AccountRepositoryImpl @Inject constructor(
     private val gson: Gson,
 ) : AccountRepository {
     private val mutableAccount = MutableStateFlow<RemoteAccount?>(null)
+    private val restoreMutex = Mutex()
     override val currentAccount = mutableAccount.asStateFlow()
 
     override suspend fun restoreSession() {
+        restoreMutex.withLock {
+        if (mutableAccount.value != null) return@withLock
         val refreshToken = try {
             tokenStore.read()
         } catch (exception: IOException) {
@@ -67,6 +72,7 @@ class AccountRepositoryImpl @Inject constructor(
             throw AccountOperationException("Momentum returned an unreadable authentication response.", exception)
         }
         accept(response)
+        }
     }
 
     override suspend fun signIn(email: String, password: String): RemoteAccount =

@@ -8,6 +8,8 @@ import androidx.work.Configuration
 import com.momentum.app.core.notification.ReminderAlarmScheduler
 import com.momentum.app.core.notification.ReminderNotifications
 import com.momentum.app.data.activity.ActivitySyncScheduler
+import com.momentum.app.data.sync.SyncScheduler
+import com.momentum.app.domain.repository.AccountRepository
 import com.momentum.app.domain.repository.ActivityRepository
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -22,6 +24,8 @@ class MomentumApplication : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var activitySyncScheduler: ActivitySyncScheduler
     @Inject lateinit var activityRepository: ActivityRepository
+    @Inject lateinit var accountRepository: AccountRepository
+    @Inject lateinit var syncScheduler: SyncScheduler
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -31,7 +35,14 @@ class MomentumApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         ReminderNotifications.createChannel(this)
+        syncScheduler.ensurePeriodicSync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                accountRepository.restoreSession()
+                syncScheduler.enqueueNow()
+            } catch (exception: Exception) {
+                Log.w("MomentumSync", "Could not restore the remote session at startup.", exception)
+            }
             try {
                 reminderScheduler.rescheduleEnabledReminders()
             } catch (exception: Exception) {
