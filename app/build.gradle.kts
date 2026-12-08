@@ -6,6 +6,11 @@ plugins {
     alias(libs.plugins.hilt.android)
 }
 
+val configuredBackendUrl = providers.gradleProperty("momentumBackendUrl").orNull
+    ?.let { url -> if (url.endsWith("/")) url else "$url/" }
+fun String.asJavaStringLiteral(): String =
+    "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
 android {
     namespace = "com.momentum.app"
     compileSdk = 36
@@ -18,6 +23,23 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField(
+                "String",
+                "BACKEND_BASE_URL",
+                (configuredBackendUrl ?: "http://10.0.2.2:8080/").asJavaStringLiteral(),
+            )
+        }
+        release {
+            buildConfigField(
+                "String",
+                "BACKEND_BASE_URL",
+                (configuredBackendUrl ?: "https://momentum.invalid/").asJavaStringLiteral(),
+            )
+        }
     }
 
     buildFeatures {
@@ -68,6 +90,9 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     kapt(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

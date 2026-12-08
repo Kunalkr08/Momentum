@@ -26,8 +26,9 @@ schedulers. WorkManager uses the Hilt worker factory for optional activity sync.
 
 ## Implemented screens and flows
 
-The app's primary navigation contains Today, Habits, Insights, Goals, and Profile.
-Additional screens are opened from those destinations:
+The app's primary navigation contains Today, Habits, Insights, Finance, and
+Profile. Goals remain available from Profile. Additional screens are opened
+from those destinations:
 
 - **Onboarding and profile:** display name, interest areas, and settings.
 - **Today:** daily habit overview and entry points to habit details, calendar,
@@ -44,8 +45,8 @@ Additional screens are opened from those destinations:
 - **Personal finance:** dashboard, transaction list/editor/detail, category
   management, budgets, and finance analytics.
 
-Finance is reachable from **Profile → Personal finance**. Its routes are separate
-from the main bottom navigation and use back navigation to return.
+Finance is reachable from the bottom navigation and **Profile → Personal
+finance**. Its nested routes use back navigation to return.
 
 ## Habit tracking and domain behavior
 
@@ -171,8 +172,21 @@ not the database for habits, logs, journal entries, goals, or transactions.
 ### Offline scope
 
 Room and DataStore make the current app usable offline and preserve local data
-across normal app restarts. There is no remote account, backend, cross-device
-synchronization, or in-app cloud backup in the current implementation.
+across normal app restarts. Backend account registration and sign-in are now
+available from **Profile → Account**. The account feature stores the refresh
+token encrypted with an Android Keystore AES-GCM key; the short-lived access
+token stays in memory. Signing in does not upload, replace, or delete local
+records.
+
+The debug build targets `http://10.0.2.2:8080/` for the Android Emulator. Set
+`-PmomentumBackendUrl=http://<development-machine-LAN-IP>:8080/` for a physical
+device on the same network, or set that property to the deployed HTTPS API URL.
+Cleartext HTTP is enabled only in the debug manifest. Release builds use a
+non-routable placeholder until `momentumBackendUrl` is explicitly configured.
+
+Remote CRUD, offline outbox processing, conflict resolution, and cross-device
+synchronization are not yet connected. All habit, goal, journal, and finance
+records continue to be read from and written to Room only.
 
 ## Reminders
 
@@ -211,15 +225,20 @@ The Activity dashboard and Health Connect permission handoff were also opened
 on an Android emulator. The emulator contained no step records, so the verified
 empty/synced-zero state was not presented as real activity data.
 
+The account-auth integration was verified with:
+
+```shell
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
 ## Current gaps and caveats
 
-- There is no backend, account system, cloud sync, or in-app backup/restore.
-- Activity persistence and migration SQL tests run on Android. Migration from a
-  populated version-2 user database has not yet been exercised end to end.
-- Step values from Health Connect depend on another installed provider writing
-  step records. Momentum does not manufacture steps when no data exists.
-- Phone sensor tracking is foreground-only; reliable background and all-time
-  Health Connect history would require additional permissions/provider support.
+- There is no remote data sync or in-app cloud backup/restore.
+- Backend authentication is connected, but local records are not synchronized
+  with the backend yet. A Room migration for stable remote IDs, revisions, and
+  an outbox is required before enabling data sync.
+- There is no dedicated automated Room migration test for the version 1 → 2
+  migration.
 - The Figma board's full-resolution frames/layers have not been available for
   complete screen-by-screen visual comparison. The implemented UI follows the
   visible design direction, but pixel-perfect matching of every frame has not
