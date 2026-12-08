@@ -19,6 +19,9 @@ import com.momentum.app.data.local.entity.ReminderEntity
 import com.momentum.app.data.local.entity.FinanceBudgetEntity
 import com.momentum.app.data.local.entity.FinanceCategoryEntity
 import com.momentum.app.data.local.entity.FinanceTransactionEntity
+import com.momentum.app.data.local.entity.DailyActivityEntity
+import com.momentum.app.data.local.entity.ActivitySettingsEntity
+import com.momentum.app.data.local.entity.HourlyActivityEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -147,6 +150,48 @@ interface DailyJournalDao {
 
     @Query("DELETE FROM daily_journal WHERE dateKey = :dateKey")
     suspend fun delete(dateKey: String)
+}
+
+@Dao
+interface ActivityDao {
+    @Query("SELECT * FROM daily_activity WHERE dateKey = :dateKey LIMIT 1")
+    fun observeActivity(dateKey: String): Flow<DailyActivityEntity?>
+
+    @Query("SELECT * FROM daily_activity WHERE dateKey BETWEEN :fromDateKey AND :toDateKey ORDER BY dateKey")
+    fun observeRange(fromDateKey: String, toDateKey: String): Flow<List<DailyActivityEntity>>
+
+    @Query("SELECT * FROM daily_activity WHERE dateKey = :dateKey LIMIT 1")
+    suspend fun getActivity(dateKey: String): DailyActivityEntity?
+
+    @Query("SELECT * FROM activity_hourly WHERE dateKey = :dateKey ORDER BY hourStartEpochMillis")
+    fun observeHourly(dateKey: String): Flow<List<HourlyActivityEntity>>
+
+    @Query("SELECT * FROM activity_hourly WHERE dateKey = :dateKey ORDER BY hourStartEpochMillis")
+    suspend fun getHourly(dateKey: String): List<HourlyActivityEntity>
+
+    @Query("SELECT * FROM activity_settings WHERE id = 1 LIMIT 1")
+    fun observeSettings(): Flow<ActivitySettingsEntity?>
+
+    @Query("SELECT * FROM activity_settings WHERE id = 1 LIMIT 1")
+    suspend fun getSettings(): ActivitySettingsEntity?
+
+    @Upsert
+    suspend fun upsertActivity(activity: DailyActivityEntity)
+
+    @Upsert
+    suspend fun upsertSettings(settings: ActivitySettingsEntity)
+
+    @Upsert
+    suspend fun upsertHourly(activities: List<HourlyActivityEntity>)
+
+    @Query("DELETE FROM activity_hourly WHERE dateKey = :dateKey")
+    suspend fun deleteHourly(dateKey: String)
+
+    @Query(
+        "UPDATE daily_activity SET stepGoal = :stepGoal " +
+            "WHERE dateKey = :dateKey",
+    )
+    suspend fun updateStepGoal(dateKey: String, stepGoal: Int)
 }
 
 @Dao

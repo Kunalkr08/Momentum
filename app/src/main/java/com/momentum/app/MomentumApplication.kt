@@ -1,9 +1,14 @@
 package com.momentum.app
 
 import android.app.Application
+import android.database.sqlite.SQLiteException
 import android.util.Log
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
 import com.momentum.app.core.notification.ReminderAlarmScheduler
 import com.momentum.app.core.notification.ReminderNotifications
+import com.momentum.app.data.activity.ActivitySyncScheduler
+import com.momentum.app.domain.repository.ActivityRepository
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -12,8 +17,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
-class MomentumApplication : Application() {
+class MomentumApplication : Application(), Configuration.Provider {
     @Inject lateinit var reminderScheduler: ReminderAlarmScheduler
+    @Inject lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var activitySyncScheduler: ActivitySyncScheduler
+    @Inject lateinit var activityRepository: ActivityRepository
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(workerFactory)
+            .build()
 
     override fun onCreate() {
         super.onCreate()
@@ -23,6 +36,13 @@ class MomentumApplication : Application() {
                 reminderScheduler.rescheduleEnabledReminders()
             } catch (exception: Exception) {
                 Log.e("MomentumReminder", "Could not restore reminders at startup.", exception)
+            }
+            try {
+                activitySyncScheduler.setEnabled(activityRepository.getSettings().automaticSyncEnabled)
+            } catch (exception: SQLiteException) {
+                Log.e("MomentumActivity", "Could not restore activity sync schedule.", exception)
+            } catch (exception: IllegalStateException) {
+                Log.e("MomentumActivity", "Could not restore activity sync schedule.", exception)
             }
         }
     }

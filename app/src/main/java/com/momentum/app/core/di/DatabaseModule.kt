@@ -11,6 +11,11 @@ import com.momentum.app.data.local.dao.HabitDao
 import com.momentum.app.data.local.dao.HabitLogDao
 import com.momentum.app.data.local.dao.ReminderDao
 import com.momentum.app.data.local.dao.FinanceDao
+import com.momentum.app.data.local.dao.ActivityDao
+import com.momentum.app.data.repository.ActivityRepositoryImpl
+import com.momentum.app.data.healthconnect.HealthConnectStepsDataSource
+import com.momentum.app.data.sensor.AndroidActivityPermissionChecker
+import com.momentum.app.data.sensor.StepCounterSensorDataSource
 import com.momentum.app.data.repository.CategoryRepositoryImpl
 import com.momentum.app.data.repository.DailyJournalRepositoryImpl
 import com.momentum.app.data.repository.GoalRepositoryImpl
@@ -25,6 +30,10 @@ import com.momentum.app.domain.repository.HabitLogRepository
 import com.momentum.app.domain.repository.HabitRepository
 import com.momentum.app.domain.repository.ReminderRepository
 import com.momentum.app.domain.repository.FinanceRepository
+import com.momentum.app.domain.repository.ActivityRepository
+import com.momentum.app.domain.repository.ActivityPermissionChecker
+import com.momentum.app.domain.repository.HealthConnectStepsSource
+import com.momentum.app.domain.repository.StepCounterSource
 import com.momentum.app.domain.repository.ReminderScheduler
 import dagger.Binds
 import dagger.Module
@@ -62,6 +71,9 @@ object DatabaseProviders {
 
     @Provides
     fun provideFinanceDao(database: MomentumDatabase): FinanceDao = database.financeDao()
+
+    @Provides
+    fun provideActivityDao(database: MomentumDatabase): ActivityDao = database.activityDao()
 }
 
 @Module
@@ -90,4 +102,22 @@ abstract class RepositoryBindings {
 
     @Binds
     abstract fun bindFinanceRepository(implementation: FinanceRepositoryImpl): FinanceRepository
+
+    @Binds
+    abstract fun bindActivityRepository(implementation: ActivityRepositoryImpl): ActivityRepository
+
+    @Binds
+    abstract fun bindHealthConnectStepsSource(
+        implementation: HealthConnectStepsDataSource,
+    ): HealthConnectStepsSource
+
+    @Binds
+    abstract fun bindStepCounterSource(
+        implementation: StepCounterSensorDataSource,
+    ): StepCounterSource
+
+    @Binds
+    abstract fun bindActivityPermissionChecker(
+        implementation: AndroidActivityPermissionChecker,
+    ): ActivityPermissionChecker
 }

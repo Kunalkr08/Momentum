@@ -21,17 +21,21 @@ boundaries rather than split into multiple Gradle modules:
 - `feature/<feature>` — Compose screens and screen state/ViewModels.
 
 Compose screens observe ViewModel state, and repositories expose local records as
-Kotlin Flows. Hilt provides the database, DAOs, repositories, and reminder
-scheduler.
+Kotlin Flows. Hilt provides the database, DAOs, repositories, platform activity sources, and
+schedulers. WorkManager uses the Hilt worker factory for optional activity sync.
 
 ## Implemented screens and flows
 
-The app's primary navigation contains Today, Habits, Insights, Goals, and Profile.
-Additional screens are opened from those destinations:
+The app's primary navigation contains Today, Habits, Insights, Finance, and
+Profile. Goals remain available from Profile. Additional screens are opened
+from those destinations:
 
 - **Onboarding and profile:** display name, interest areas, and settings.
 - **Today:** daily habit overview and entry points to habit details, calendar,
-  weekly review, and journal.
+  weekly review, journal, and the step summary.
+- **Activity:** step dashboard, daily target, estimated metrics, hourly and
+  weekly/monthly trends, personal record, source/permission status, and sync
+  settings. It is reachable from the Today step card.
 - **Habits:** active/paused habit list, create/edit habit, and habit detail/history.
 - **Insights:** habit progress and analytics.
 - **Goals:** goals, linked habits, and milestones.
@@ -41,8 +45,8 @@ Additional screens are opened from those destinations:
 - **Personal finance:** dashboard, transaction list/editor/detail, category
   management, budgets, and finance analytics.
 
-Finance is reachable from **Profile → Personal finance**. Its routes are separate
-from the main bottom navigation and use back navigation to return.
+Finance is reachable from the bottom navigation and **Profile → Personal
+finance**. Its nested routes use back navigation to return.
 
 ## Habit tracking and domain behavior
 
@@ -73,6 +77,46 @@ planned check-ins for those linked habits, not a separate numeric outcome metric
 Journal entries are stored by date with optional mood and text. Reminder
 definitions belong to habits and have their own scheduled time, weekday mask,
 and enabled state.
+
+## Automatic steps and activity
+
+The Activity feature uses Health Connect's aggregated `StepsRecord.COUNT_TOTAL`
+as its preferred source, avoiding the addition of counts from multiple providers.
+When Health Connect is unavailable or not authorized, the app can fall back to
+Android's `TYPE_STEP_COUNTER` after the user grants `ACTIVITY_RECOGNITION`.
+Sensor values are cumulative since boot; the app stores a checkpoint and handles
+resets/reboots without adding the raw cumulative value to an existing Health
+Connect total. Changing sources replaces that day's source total rather than
+combining it.
+
+Activity is stored locally in Room:
+
+| Data | Tables |
+| --- | --- |
+| One record per local date | `daily_activity` |
+| Goal, source preference, sync preference, and sensor checkpoint | `activity_settings` |
+| Hourly step buckets | `activity_hourly` |
+
+Schema version 3 adds these tables and migrates version 2 databases without
+deleting existing data. Daily records have a unique date key, and hourly rows
+reference their daily activity record. Distance, calories, and active minutes
+are explicitly displayed as estimates derived from steps; no activity sample
+data is seeded.
+
+Health Connect step access is requested separately from Android physical
+activity access. Periodic background sync is opt-in and requests Health
+Connect's background-read permission only when enabled. WorkManager uses a
+unique periodic job (15-minute minimum interval); Android may defer it, so it
+does not provide real-time updates. The app also refreshes on foreground entry
+and provides manual refresh. No continuous foreground service is used.
+
+Health Connect imports at most the latest 30 days by default; older locally
+stored records remain available. History access beyond that window is not
+requested. The phone sensor is observed only while Momentum is foregrounded.
+Because Android does not guarantee background sensor callbacks, the first
+sensor reading after a new local day establishes a baseline; steps before that
+reading can be missed when Health Connect is unavailable. This conservative
+handling avoids assigning an unknown overnight delta to the wrong date.
 
 ## Finance
 
@@ -112,10 +156,11 @@ Room is the persistent database for structured user-created records:
 | Reminders | `reminders` |
 | Daily journal | `daily_journal` |
 | Finance | `finance_categories`, `finance_transactions`, `finance_budgets` |
+| Activity and steps | `daily_activity`, `activity_settings`, `activity_hourly` |
 
-The database file is `momentum.db`. It currently uses schema version 2, exports
-Room schema snapshots under `app/schemas/`, and defines an explicit migration from
-version 1 to version 2 for the Finance tables and indexes. Foreign keys and indexes
+The database file is `momentum.db`. It currently uses schema version 3 and exports
+Room schema snapshots under `app/schemas/`. Explicit migrations preserve data from
+version 1 to 2 (Finance) and version 2 to 3 (Activity). Foreign keys and indexes
 support relationships and common date/category/status queries.
 
 ### DataStore
@@ -127,8 +172,21 @@ not the database for habits, logs, journal entries, goals, or transactions.
 ### Offline scope
 
 Room and DataStore make the current app usable offline and preserve local data
-across normal app restarts. There is no remote account, backend, cross-device
-synchronization, or in-app cloud backup in the current implementation.
+across normal app restarts. Backend account registration and sign-in are now
+available from **Profile → Account**. The account feature stores the refresh
+token encrypted with an Android Keystore AES-GCM key; the short-lived access
+token stays in memory. Signing in does not upload, replace, or delete local
+records.
+
+The debug build targets `http://10.0.2.2:8080/` for the Android Emulator. Set
+`-PmomentumBackendUrl=http://<development-machine-LAN-IP>:8080/` for a physical
+device on the same network, or set that property to the deployed HTTPS API URL.
+Cleartext HTTP is enabled only in the debug manifest. Release builds use a
+non-routable placeholder until `momentumBackendUrl` is explicitly configured.
+
+Remote CRUD, offline outbox processing, conflict resolution, and cross-device
+synchronization are not yet connected. All habit, goal, journal, and finance
+records continue to be read from and written to Room only.
 
 ## Reminders
 
@@ -147,24 +205,38 @@ Tests currently cover:
 - Reminder schedule calculation.
 - Habit repository persistence.
 - Finance repository persistence, filtering, category deletion, and validation.
+- Sensor cumulative-count deltas, reboot/reset and day-boundary behavior,
+  source preference, Health Connect permission gates, and estimate calculations.
+- Room persistence for daily activity, unique-date upserts, and switching between
+  Health Connect and sensor totals without double counting.
+- SQLite execution of the version 2 to 3 migration SQL and its default settings.
 - INR amount formatting and parsing.
 
-The following Gradle checks passed after the Finance implementation:
+The following checks passed for the current implementation:
 
 ```shell
 ./gradlew :app:testDebugUnitTest \
   :app:connectedDebugAndroidTest \
-  :app:assembleDebug \
-  :app:lintDebug
+  :app:lintDebug \
+  :app:assembleDebug
 ```
 
-The installed app was also exercised on an Android emulator for onboarding,
-Profile → Finance navigation, the Finance dashboard, month-preserving
-Transactions navigation, the transaction editor, and category selection.
+The Activity dashboard and Health Connect permission handoff were also opened
+on an Android emulator. The emulator contained no step records, so the verified
+empty/synced-zero state was not presented as real activity data.
+
+The account-auth integration was verified with:
+
+```shell
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
 
 ## Current gaps and caveats
 
-- There is no backend, account system, cloud sync, or in-app backup/restore.
+- There is no remote data sync or in-app cloud backup/restore.
+- Backend authentication is connected, but local records are not synchronized
+  with the backend yet. A Room migration for stable remote IDs, revisions, and
+  an outbox is required before enabling data sync.
 - There is no dedicated automated Room migration test for the version 1 → 2
   migration.
 - The Figma board's full-resolution frames/layers have not been available for

@@ -20,7 +20,11 @@ module overhead before their dependencies exist:
 
 The app includes onboarding and persistent profile/theme settings, a Today dashboard,
 habit list and editor, habit history, Insights, Goals with habit-linked progress and
-milestones, Calendar, Weekly Review, Daily Journal, and personal finance screens.
+milestones, Calendar, Weekly Review, Daily Journal, automatic step tracking, and
+personal finance screens. Activity reads aggregated steps from Health Connect when
+authorized and otherwise can use the device step counter while Momentum is open.
+Daily activity is persisted locally in Room; background Health Connect sync is
+optional and may be deferred by Android.
 Finance supports offline transaction create/edit/delete, date and text filtering,
 category management, monthly category budgets, and spending summaries. Room keeps
 habit definitions separate from dated logs and stores finance amounts in minor

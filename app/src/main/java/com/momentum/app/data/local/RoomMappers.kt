@@ -12,6 +12,9 @@ import com.momentum.app.data.local.entity.ReminderEntity
 import com.momentum.app.data.local.entity.FinanceBudgetEntity
 import com.momentum.app.data.local.entity.FinanceCategoryEntity
 import com.momentum.app.data.local.entity.FinanceTransactionEntity
+import com.momentum.app.data.local.entity.DailyActivityEntity
+import com.momentum.app.data.local.entity.ActivitySettingsEntity
+import com.momentum.app.data.local.entity.HourlyActivityEntity
 import com.momentum.app.domain.model.Category
 import com.momentum.app.domain.model.DailyJournal
 import com.momentum.app.domain.model.Goal
@@ -22,6 +25,11 @@ import com.momentum.app.domain.model.Reminder
 import com.momentum.app.domain.model.FinanceBudget
 import com.momentum.app.domain.model.FinanceCategory
 import com.momentum.app.domain.model.FinanceTransaction
+import com.momentum.app.domain.model.ActivitySettings
+import com.momentum.app.domain.model.DailyActivity
+import com.momentum.app.domain.model.HourlyActivity
+import java.time.Instant
+import java.time.LocalDate
 
 fun HabitEntity.toDomain() = Habit(
     id = id,
@@ -135,6 +143,56 @@ fun Reminder.toEntity() = ReminderEntity(id, habitId, timeMinutes, daysOfWeekMas
 
 fun DailyJournalEntity.toDomain() = DailyJournal(dateKey, mood, body, createdAtEpochMillis, updatedAtEpochMillis)
 fun DailyJournal.toEntity() = DailyJournalEntity(dateKey, mood, body, createdAtEpochMillis, updatedAtEpochMillis)
+
+fun DailyActivityEntity.toDomain() = DailyActivity(
+    date = LocalDate.parse(dateKey),
+    totalSteps = totalSteps,
+    distanceMeters = distanceMeters,
+    estimatedCalories = estimatedCalories,
+    activeMinutes = activeMinutes,
+    stepGoal = stepGoal,
+    dataSource = dataSource,
+    lastSyncedAt = Instant.ofEpochMilli(lastSyncedAtEpochMillis),
+)
+
+fun DailyActivity.toEntity(id: Long = 0L) = DailyActivityEntity(
+    id = id,
+    dateKey = date.toString(),
+    totalSteps = totalSteps,
+    distanceMeters = distanceMeters,
+    estimatedCalories = estimatedCalories,
+    activeMinutes = activeMinutes,
+    stepGoal = stepGoal,
+    dataSource = dataSource,
+    lastSyncedAtEpochMillis = lastSyncedAt.toEpochMilli(),
+)
+
+fun ActivitySettingsEntity.toDomain() = ActivitySettings(
+    dailyStepGoal = dailyStepGoal,
+    preferredDataSource = preferredDataSource,
+    automaticSyncEnabled = automaticSyncEnabled,
+)
+
+fun ActivitySettings.toEntity(sensorState: ActivitySettingsEntity? = null) = ActivitySettingsEntity(
+    dailyStepGoal = dailyStepGoal,
+    preferredDataSource = preferredDataSource,
+    automaticSyncEnabled = automaticSyncEnabled,
+    sensorLastCumulativeSteps = sensorState?.sensorLastCumulativeSteps,
+    sensorLastDateKey = sensorState?.sensorLastDateKey,
+    sensorBootCount = sensorState?.sensorBootCount,
+)
+
+fun HourlyActivityEntity.toDomain() = HourlyActivity(
+    date = LocalDate.parse(dateKey),
+    hourStart = Instant.ofEpochMilli(hourStartEpochMillis),
+    steps = steps,
+)
+
+fun HourlyActivity.toEntity() = HourlyActivityEntity(
+    dateKey = date.toString(),
+    hourStartEpochMillis = hourStart.toEpochMilli(),
+    steps = steps,
+)
 
 fun FinanceCategoryEntity.toDomain() = FinanceCategory(
     id = id,

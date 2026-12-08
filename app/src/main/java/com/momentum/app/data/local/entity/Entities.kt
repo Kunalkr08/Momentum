@@ -10,6 +10,8 @@ import com.momentum.app.domain.model.HabitLogStatus
 import com.momentum.app.domain.model.HabitStatus
 import com.momentum.app.domain.model.HabitTrackingType
 import com.momentum.app.domain.model.FinanceTransactionType
+import com.momentum.app.domain.model.ActivityDataSource
+import com.momentum.app.domain.model.PreferredActivitySource
 
 @Entity(tableName = "categories", indices = [Index(value = ["name"], unique = true)])
 data class CategoryEntity(
@@ -172,6 +174,54 @@ data class DailyJournalEntity(
     val body: String,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
+)
+
+@Entity(
+    tableName = "daily_activity",
+    indices = [Index(value = ["dateKey"], unique = true)],
+)
+data class DailyActivityEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val dateKey: String,
+    val totalSteps: Long,
+    val distanceMeters: Double,
+    val estimatedCalories: Double,
+    val activeMinutes: Int,
+    val stepGoal: Int,
+    val dataSource: ActivityDataSource,
+    val lastSyncedAtEpochMillis: Long,
+)
+
+@Entity(tableName = "activity_settings")
+data class ActivitySettingsEntity(
+    @PrimaryKey
+    val id: Int = 1,
+    val dailyStepGoal: Int = 8_000,
+    val preferredDataSource: PreferredActivitySource = PreferredActivitySource.AUTOMATIC,
+    val automaticSyncEnabled: Boolean = false,
+    val sensorLastCumulativeSteps: Long? = null,
+    val sensorLastDateKey: String? = null,
+    val sensorBootCount: Int? = null,
+)
+
+@Entity(
+    tableName = "activity_hourly",
+    primaryKeys = ["dateKey", "hourStartEpochMillis"],
+    foreignKeys = [
+        ForeignKey(
+            entity = DailyActivityEntity::class,
+            parentColumns = ["dateKey"],
+            childColumns = ["dateKey"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("dateKey")],
+)
+data class HourlyActivityEntity(
+    val dateKey: String,
+    val hourStartEpochMillis: Long,
+    val steps: Long,
 )
 
 @Entity(
