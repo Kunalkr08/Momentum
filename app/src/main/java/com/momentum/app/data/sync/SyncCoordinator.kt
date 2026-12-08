@@ -725,7 +725,9 @@ class SyncCoordinator @Inject constructor(
         val milestoneArray = JsonArray()
         milestones.forEach { milestone ->
             milestoneArray.add(jsonObject {
-                addProperty("id", milestone.id)
+                // The backend creates a new milestone when id is null. A local
+                // draft milestone ID is not a server revision identity.
+                add("id", JsonNull.INSTANCE)
                 addProperty("title", milestone.title)
                 addNullable("targetValue", milestone.targetValue)
                 addNullable("completedAtEpochMillis", milestone.completedAtEpochMillis)
