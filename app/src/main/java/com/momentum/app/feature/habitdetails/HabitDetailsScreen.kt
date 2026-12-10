@@ -38,7 +38,14 @@ import com.momentum.app.core.designsystem.components.MomentumBackHeader
 import com.momentum.app.core.designsystem.components.MomentumSurface
 import com.momentum.app.domain.model.Habit
 import com.momentum.app.domain.model.HabitLog
+import com.momentum.app.domain.model.HabitFrequency
+import com.momentum.app.domain.model.HabitLogStatus
+import com.momentum.app.domain.model.HabitTrackingType
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 @Composable
 fun HabitDetailsScreen(
@@ -77,22 +84,31 @@ fun HabitDetailsScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DetailStatCard("CURRENT STREAK", "${state.logs.size.coerceAtMost(6)} days", "Scheduled days", Modifier.weight(1f))
-                DetailStatCard("BEST STREAK", "${state.logs.size.coerceAtLeast(1) + 3} days", "Scheduled days", Modifier.weight(1f))
+                DetailStatCard(
+                    "CURRENT STREAK",
+                    if (state.currentStreak == 1) "1 day" else "${state.currentStreak} days",
+                    if (habit.frequency == HabitFrequency.WEEKLY && habit.scheduleDaysMask == 0) "Weeks on target" else "Scheduled days",
+                    Modifier.weight(1f),
+                )
+                DetailStatCard(
+                    "LAST 30 DAYS",
+                    "${state.completedLast30} of ${state.plannedLast30}",
+                    if (state.plannedLast30 == 0) "Nothing due yet" else "${state.completedLast30 * 100 / state.plannedLast30}% completed",
+                    Modifier.weight(1f),
+                )
             }
         }
-        item { WeeklyTimeCard(state.logs) }
-        item { ConsistencyCard(state.logs) }
+        item { ThisWeekCard(habit, state.logs, state.today) }
+        item { ConsistencyCard(state.logs, state.today) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Completion history", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                Text("Last 2 sessions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
         }
         if (state.logs.isEmpty()) {
             item { Text("No progress logged yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
-            items(state.logs.reversed().take(2), key = { it.dateKey }) { log -> HistoryRow(log) }
+            items(state.logs.sortedByDescending { it.dateKey }.take(RECENT_LOGS), key = { it.dateKey }) { log -> HistoryRow(log) }
         }
         item {
             MomentumSurface(modifier = Modifier.fillMaxWidth()) {
@@ -120,22 +136,52 @@ private fun DetailStatCard(label: String, value: String, subtitle: String, modif
 }
 
 @Composable
-private fun WeeklyTimeCard(logs: List<HabitLog>) {
-    val bars = listOf(0.82f, 0.88f, 0.78f, 0.76f, 0.86f, 0.02f, 0.02f)
+private fun ThisWeekCard(habit: Habit, logs: List<HabitLog>, today: LocalDate) {
+    val weekStart = today.with(DayOfWeek.MONDAY)
+    val days = (0L..6L).map { weekStart.plusDays(it) }
+    val byDate = logs.associateBy { it.dateKey }
+    val target = habit.targetValue.takeIf { it > 0 } ?: 1.0
+    val fractions = days.map { day ->
+        val log = byDate[day.toString()]
+        when {
+            log == null -> 0f
+            log.status == HabitLogStatus.COMPLETED -> 1f
+            habit.trackingType == HabitTrackingType.BOOLEAN -> 0f
+            else -> (log.value / target).toFloat().coerceIn(0f, 1f)
+        }
+    }
+    val doneThisWeek = days.count { byDate[it.toString()]?.status == HabitLogStatus.COMPLETED }
+    val rangeFormat = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
     MomentumSurface(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("WEEKLY TIME", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                    Text("${(logs.sumOf { it.value.toInt() }.coerceAtLeast(310)) / 60} h ${(logs.sumOf { it.value.toInt() }.coerceAtLeast(310)) % 60} min", style = MaterialTheme.typography.headlineMedium)
+                    Text("This week", style = MaterialTheme.typography.titleMedium)
+                    Text(if (doneThisWeek == 1) "1 day done" else "$doneThisWeek days done", style = MaterialTheme.typography.headlineMedium)
                 }
-                Text("MAY 11–17", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "${weekStart.format(rangeFormat)} – ${weekStart.plusDays(6).format(rangeFormat)}".uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Row(modifier = Modifier.fillMaxWidth().height(58.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                bars.forEachIndexed { index, value ->
+                days.forEachIndexed { index, day ->
                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(modifier = Modifier.fillMaxWidth().height((50 * value).dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.primary))
-                        Text(listOf("M", "T", "W", "T", "F", "S", "S")[index], style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val fraction = fractions[index]
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((40 * fraction.coerceAtLeast(0.06f)).dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (fraction > 0f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant),
+                        )
+                        Text(
+                            day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
+                            color = if (day == today) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -144,35 +190,62 @@ private fun WeeklyTimeCard(logs: List<HabitLog>) {
 }
 
 @Composable
-private fun ConsistencyCard(logs: List<HabitLog>) {
-    val loggedDays = logs.map { it.dateKey }.toSet()
+private fun ConsistencyCard(logs: List<HabitLog>, today: LocalDate) {
+    val completedDays = logs.filter { it.status == HabitLogStatus.COMPLETED }.map { it.dateKey }.toSet()
+    val partialDays = logs.filter { it.status == HabitLogStatus.IN_PROGRESS }.map { it.dateKey }.toSet()
+    // Five full weeks, Monday first, ending with the current week.
+    val gridStart = today.with(DayOfWeek.MONDAY).minusWeeks(4)
     MomentumSurface(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("MAY CONSISTENCY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, modifier = Modifier.weight(1f))
-                Text("2026", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Consistency", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("LAST 5 WEEKS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            (0 until 35).chunked(7).forEachIndexed { week, days ->
+            (0 until 35).chunked(7).forEach { week ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    days.forEach { offset ->
-                        val day = offset + week * 7 - 3
-                        val dateKey = if (day in 1..31) "2026-05-${day.toString().padStart(2, '0')}" else ""
-                        Box(modifier = Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(3.dp)).background(if (dateKey in loggedDays) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant))
+                    week.forEach { offset ->
+                        val date = gridStart.plusDays(offset.toLong())
+                        val key = date.toString()
+                        val color = when {
+                            date.isAfter(today) -> Color.Transparent
+                            key in completedDays -> MaterialTheme.colorScheme.primary
+                            key in partialDays -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        Box(modifier = Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(3.dp)).background(color))
                     }
                 }
             }
-            Text("Less   ▪ ▪ ▪ ▪   More", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LegendDot(MaterialTheme.colorScheme.primary)
+                Text("Done", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LegendDot(MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                Text("Partly done", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
+}
+
+@Composable
+private fun LegendDot(color: Color) {
+    Box(modifier = Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(color))
 }
 
 @Composable
 private fun HistoryRow(log: HabitLog) {
     MomentumSurface(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("✓", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
+            Text(
+                when (log.status) {
+                    HabitLogStatus.COMPLETED -> "✓"
+                    HabitLogStatus.SKIPPED -> "–"
+                    HabitLogStatus.IN_PROGRESS -> "•"
+                },
+                color = if (log.status == HabitLogStatus.COMPLETED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 8.dp),
+            )
             Column(modifier = Modifier.weight(1f)) {
-                Text(LocalDate.parse(log.dateKey).toString(), style = MaterialTheme.typography.bodyMedium)
+                Text(LocalDate.parse(log.dateKey).format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())), style = MaterialTheme.typography.bodyMedium)
                 Text("${log.value.toInt()} ${log.unitSnapshot}".trim(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(log.status.name.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -186,9 +259,34 @@ private fun categoryEyebrow(categoryId: String?): String = when (categoryId?.low
     else -> "PERSONAL GROWTH"
 }
 
-private fun habitSummary(habit: Habit): String = when (habit.trackingType.name) {
-    "DURATION" -> "Duration habit · ${habit.targetValue.toInt()} ${habit.targetUnit} · Mon–Fri"
-    "NUMERIC" -> "Numeric habit · ${habit.targetValue.toInt()} ${habit.targetUnit} · Mon–Fri"
-    "TIME_BASED" -> "Time habit · ${habit.targetUnit} · Mon–Fri"
-    else -> "Checkbox habit · Mon–Fri"
+private fun habitSummary(habit: Habit): String {
+    val kind = when (habit.trackingType) {
+        HabitTrackingType.DURATION -> "Duration habit · ${formatTarget(habit)}"
+        HabitTrackingType.NUMERIC -> "Numeric habit · ${formatTarget(habit)}"
+        HabitTrackingType.COUNT -> "Count habit · ${formatTarget(habit)}"
+        HabitTrackingType.TIME_BASED -> "Time habit"
+        HabitTrackingType.BOOLEAN -> "Checkbox habit"
+    }
+    return "$kind · ${scheduleSummary(habit)}"
 }
+
+private fun formatTarget(habit: Habit): String {
+    val value = habit.targetValue
+    val number = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+    return "$number ${habit.targetUnit}".trim()
+}
+
+private fun scheduleSummary(habit: Habit): String {
+    if (habit.frequency == HabitFrequency.WEEKLY && habit.scheduleDaysMask == 0) {
+        return "${habit.targetCountPerWeek}× per week"
+    }
+    val days = DayOfWeek.entries.filter { habit.scheduleDaysMask == 0 || habit.scheduleDaysMask and (1 shl (it.value - 1)) != 0 }
+    return when {
+        days.size == 7 -> "Every day"
+        days == DayOfWeek.entries.take(5) -> "Weekdays"
+        days == DayOfWeek.entries.drop(5) -> "Weekends"
+        else -> days.joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
+    }
+}
+
+private const val RECENT_LOGS = 5

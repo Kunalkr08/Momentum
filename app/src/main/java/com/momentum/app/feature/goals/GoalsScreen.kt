@@ -1,5 +1,6 @@
 package com.momentum.app.feature.goals
 
+import com.momentum.app.core.designsystem.components.MomentumCircleButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -50,20 +51,21 @@ fun GoalsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.Bottom) {
-                if (onBack != null) {
-                    Surface(modifier = Modifier.size(32.dp), shape = RoundedCornerShape(9.dp), color = MaterialTheme.colorScheme.surfaceVariant, onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", modifier = Modifier.padding(7.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (onBack != null) {
+                        MomentumCircleButton(icon = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", onClick = onBack)
                     }
+                    Text("Goals", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                    MomentumCircleButton(
+                        icon = Icons.Outlined.Add,
+                        contentDescription = "Create goal",
+                        onClick = onCreateGoal,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    )
                 }
-                Column(modifier = Modifier.weight(1f).padding(start = if (onBack != null) 10.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("04 / DIRECTION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.35.sp)
-                    Text("Goals", style = MaterialTheme.typography.headlineLarge)
-                    Text("Link daily habits to what you’re working toward.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Surface(modifier = Modifier.size(34.dp), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primary, onClick = onCreateGoal) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Create goal", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(8.dp))
-                }
+                Text("Link daily habits to what you’re working toward.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (state.isLoading) {
@@ -74,9 +76,9 @@ fun GoalsScreen(
             item {
                 MomentumSurface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("IN PROGRESS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        Text("${activeGoals.size} active goals", style = MaterialTheme.typography.headlineMedium)
-                        Text("$completedMilestones milestones complete across all goals", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("In progress", style = MaterialTheme.typography.titleMedium)
+                        Text(if (activeGoals.size == 1) "1 active goal" else "${activeGoals.size} active goals", style = MaterialTheme.typography.headlineMedium)
+                        Text(if (completedMilestones == 1) "1 milestone complete across all goals" else "$completedMilestones milestones complete across all goals", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

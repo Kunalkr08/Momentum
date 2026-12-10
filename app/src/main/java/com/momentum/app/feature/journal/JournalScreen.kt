@@ -1,5 +1,6 @@
 package com.momentum.app.feature.journal
 
+import com.momentum.app.core.designsystem.components.MomentumBackHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -70,13 +71,7 @@ fun JournalScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Go back") }
-                Column {
-                    Text("DAILY REFLECTION", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Text("Journal", style = MaterialTheme.typography.headlineMedium)
-                }
-            }
+            MomentumBackHeader(eyebrow = "", title = "Journal", onBack = onBack)
             Card {
                 Row(
                     modifier = Modifier

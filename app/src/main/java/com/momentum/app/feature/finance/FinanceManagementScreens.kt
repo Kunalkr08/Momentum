@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.momentum.app.domain.model.FinanceBudget
@@ -576,9 +577,9 @@ fun FinanceAnalyticsScreen(
                         expenses = expenseTotal,
                         modifier = Modifier.fillMaxWidth().height(170.dp),
                     )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        Text("Income", color = MaterialTheme.colorScheme.primary)
-                        Text("Expenses", color = MaterialTheme.colorScheme.tertiary)
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text("Income", color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                        Text("Expenses", color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -637,12 +638,12 @@ private fun FinanceAnalyticsChart(
     Canvas(modifier = modifier) {
         val max = maxOf(income, expenses, 1L).toFloat()
         val barWidth = size.width / 5f
-        val gap = size.width / 5f
         val baseline = size.height - 8.dp.toPx()
         val maxHeight = size.height - 24.dp.toPx()
         val bars = listOf(income.toFloat() / max to incomeColor, expenses.toFloat() / max to expenseColor)
         bars.forEachIndexed { index, (fraction, color) ->
-            val left = gap * (index + 1) - barWidth / 2f
+            // Each bar is centered in its half of the chart, matching the labels below.
+            val left = size.width * (0.25f + 0.5f * index) - barWidth / 2f
             val top = baseline - maxHeight * fraction
             drawRoundRect(
                 color = color.copy(alpha = 0.78f),

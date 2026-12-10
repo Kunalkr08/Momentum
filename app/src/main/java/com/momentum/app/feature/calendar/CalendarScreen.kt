@@ -39,6 +39,7 @@ import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun CalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = hiltViewModel()) {
@@ -103,8 +104,8 @@ fun CalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = hiltViewMo
         item {
             MomentumSurface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("IN PROGRESS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.1.sp)
-                    Text("You’re ${(if (due == 0) 0 else completed * 100 / due)}% there.", style = MaterialTheme.typography.headlineMedium)
+                    Text("In progress", style = MaterialTheme.typography.titleMedium)
+                    Text("You’re ${(if (due == 0) 0 else (completed * 100f / due).roundToInt())}% there.", style = MaterialTheme.typography.headlineMedium)
                     Text("Completed: ${state.selectedHabits.filter { it.second == DayCompletionState.COMPLETED }.joinToString(", ") { it.first.name }.ifBlank { "Nothing yet" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -112,7 +113,7 @@ fun CalendarScreen(onBack: () -> Unit, viewModel: CalendarViewModel = hiltViewMo
         item {
             MomentumSurface(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("STILL TO LOG", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.1.sp)
+                    Text("Still to log", style = MaterialTheme.typography.titleMedium)
                     state.selectedHabits.filter { it.second != DayCompletionState.COMPLETED && it.second != DayCompletionState.REST }.forEach { (habit, completion) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(habit.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
