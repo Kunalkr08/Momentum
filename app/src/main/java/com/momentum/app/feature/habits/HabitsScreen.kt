@@ -1,26 +1,24 @@
 package com.momentum.app.feature.habits
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,20 +32,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.momentum.app.core.designsystem.components.MomentumChip
 import com.momentum.app.core.designsystem.components.MomentumIconBadge
-import com.momentum.app.core.designsystem.components.MomentumMasthead
+import com.momentum.app.core.designsystem.components.MomentumListCard
+import com.momentum.app.core.designsystem.components.MomentumListRow
+import com.momentum.app.core.designsystem.components.MomentumRowDivider
+import com.momentum.app.core.designsystem.components.MomentumScreenTitle
 import com.momentum.app.core.designsystem.components.MomentumSurface
+import com.momentum.app.core.designsystem.components.ScreenContentPadding
+import com.momentum.app.core.designsystem.components.SectionHeader
+import com.momentum.app.core.designsystem.components.habitAccentColor
+import com.momentum.app.domain.model.Habit
+import com.momentum.app.domain.model.HabitFrequency
 import com.momentum.app.domain.model.HabitTrackingType
-import com.momentum.app.feature.dashboard.HabitProgressEntryDialog
-import com.momentum.app.feature.dashboard.HabitTileUi
 import com.momentum.app.feature.dashboard.TodayViewModel
 
 @Composable
@@ -59,185 +61,147 @@ fun HabitsScreen(
     val state by viewModel.state.collectAsState()
     var search by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
-    var loggingHabit by remember { mutableStateOf<HabitTileUi?>(null) }
     val visibleHabits = state.habits.filter { tile ->
         (selectedCategory == null || tile.habit.categoryId == selectedCategory) &&
             (search.isBlank() || tile.habit.name.contains(search, ignoreCase = true))
     }
+    val categoryNames = state.categories.associate { it.id to it.name }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(17.dp),
+        contentPadding = ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("02 / ROUTINE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                    Text("Habits", style = MaterialTheme.typography.headlineLarge)
-                    Text("Build a routine you can actually keep.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Surface(
-                    modifier = Modifier.size(34.dp).clickable(onClick = onAddHabit),
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Add, contentDescription = "Add a habit", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(19.dp))
+            MomentumScreenTitle(
+                title = "Habits",
+                trailing = {
+                    Button(
+                        onClick = onAddHabit,
+                        modifier = Modifier.height(44.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 16.dp),
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text("New", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
                     }
-                }
-            }
+                },
+            )
         }
         item {
-            MomentumSurface(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                    androidx.compose.foundation.text.BasicTextField(
+            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Row(modifier = Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    BasicTextField(
                         value = search,
                         onValueChange = { search = it },
-                        modifier = Modifier.weight(1f).padding(start = 9.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 10.dp)
+                            .semantics { contentDescription = "Search habits" },
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         decorationBox = { innerTextField ->
-                            if (search.isBlank()) Text("Search habits", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            innerTextField()
+                            Box {
+                                if (search.isEmpty()) {
+                                    Text("Search habits", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                innerTextField()
+                            }
                         },
                     )
                 }
             }
         }
-        item {
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                HabitFilterChip("All", selectedCategory == null) { selectedCategory = null }
-                state.categories.forEach { category ->
-                    HabitFilterChip(category.name, selectedCategory == category.id) {
-                        selectedCategory = if (selectedCategory == category.id) null else category.id
+        if (state.categories.isNotEmpty()) {
+            item {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MomentumChip("All", selectedCategory == null, onClick = { selectedCategory = null })
+                    state.categories.forEach { category ->
+                        MomentumChip(category.name, selectedCategory == category.id, onClick = {
+                            selectedCategory = if (selectedCategory == category.id) null else category.id
+                        })
                     }
                 }
             }
         }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Weekly schedule", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                Text("${visibleHabits.size} active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
-        }
+        item { SectionHeader(title = "${visibleHabits.size} active", trailing = "This week, M–S") }
         if (state.isLoading) {
-            item { Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
         } else if (visibleHabits.isEmpty()) {
             item {
                 MomentumSurface(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        if (search.isBlank()) "No habits in this category yet." else "No habits match your search.",
-                        modifier = Modifier.padding(18.dp),
+                        when {
+                            state.habits.isEmpty() -> "No habits yet. Tap New to create your first one."
+                            search.isBlank() -> "No habits in this category yet."
+                            else -> "No habits match your search."
+                        },
+                        modifier = Modifier.padding(20.dp),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         } else {
-            item { ScheduleTable(habits = visibleHabits, onOpenHabit = onOpenHabit) }
             item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onAddHabit),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(vertical = 11.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(17.dp))
-                        Text("Add habit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+                MomentumListCard {
+                    visibleHabits.forEachIndexed { index, tile ->
+                        val accent = habitAccentColor(tile.habit.colorHex)
+                        MomentumListRow(
+                            title = tile.habit.name,
+                            subtitle = listOfNotNull(scheduleLabel(tile.habit), categoryNames[tile.habit.categoryId]).joinToString(" · "),
+                            leading = { MomentumIconBadge(tile.habit.iconName, accent) },
+                            trailing = { ScheduleDots(tile.habit, accent) },
+                            onClick = { onOpenHabit(tile.habit.id) },
+                        )
+                        if (index < visibleHabits.lastIndex) MomentumRowDivider()
                     }
                 }
             }
         }
         state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
     }
-
-    loggingHabit?.let { tile ->
-        HabitProgressEntryDialog(
-            tile = tile,
-            onDismiss = { loggingHabit = null },
-            onSave = { value, start, end ->
-                viewModel.recordProgress(tile.habit, value, start, end)
-                loggingHabit = null
-            },
-        )
-    }
 }
 
 @Composable
-private fun HabitFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(9.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.surfaceVariant),
+private fun ScheduleDots(habit: Habit, accent: androidx.compose.ui.graphics.Color) {
+    val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    val scheduled = (0..6).filter { dayIndex ->
+        val bit = 1 shl dayIndex
+        (habit.scheduleDaysMask == 0 || habit.scheduleDaysMask and bit != 0) && habit.restDaysMask and bit == 0
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.semantics {
+            contentDescription = "Scheduled on " + scheduled.joinToString(", ") { dayNames[it] }
+        },
     ) {
-        Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun ScheduleTable(habits: List<HabitTileUi>, onOpenHabit: (String) -> Unit) {
-    val days = listOf("M", "T", "W", "T", "F", "S", "S")
-    MomentumSurface(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(vertical = 10.dp)) {
-            Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("HABIT", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                days.forEach { day ->
-                    Text(day, modifier = Modifier.width(21.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                }
-            }
-            habits.forEachIndexed { index, tile ->
-                if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenHabit(tile.habit.id) }.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val accent = habitColor(tile)
-                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MomentumIconBadge(tile.habit.iconName, accent, size = 30.dp)
-                        Text(tile.habit.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    (0..6).forEach { dayIndex ->
-                        Box(modifier = Modifier.width(21.dp), contentAlignment = Alignment.Center) {
-                            val scheduled = tile.habit.scheduleDaysMask == 0 || tile.habit.scheduleDaysMask and (1 shl dayIndex) != 0
-                            val rest = tile.habit.restDaysMask and (1 shl dayIndex) != 0
-                            Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if (scheduled && !rest) accent else MaterialTheme.colorScheme.outlineVariant))
-                        }
-                    }
-                }
-            }
+        (0..6).forEach { dayIndex ->
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .background(
+                        if (dayIndex in scheduled) accent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        CircleShape,
+                    ),
+            )
         }
     }
 }
 
-@Composable
-private fun HabitListRow(tile: HabitTileUi, categoryName: String?, onOpen: () -> Unit, onComplete: () -> Unit) {
-    val accent = habitColor(tile)
-    MomentumSurface(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            MomentumIconBadge(tile.habit.iconName, accent)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(tile.habit.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(categoryName ?: "Routine", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Surface(modifier = Modifier.size(27.dp).clickable(onClick = onComplete), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                Box(contentAlignment = Alignment.Center) { Text(if (tile.log == null) "+" else "✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium) }
-            }
+private fun scheduleLabel(habit: Habit): String {
+    val target = when (habit.trackingType) {
+        HabitTrackingType.BOOLEAN -> null
+        else -> "${habit.targetValue.toInt()} ${habit.targetUnit}".trim()
+    }
+    val cadence = when {
+        habit.frequency == HabitFrequency.WEEKLY && habit.scheduleDaysMask == 0 -> "${habit.targetCountPerWeek}× a week"
+        habit.scheduleDaysMask == 0 || habit.scheduleDaysMask == 0b1111111 -> "Daily"
+        else -> {
+            val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+            (0..6).filter { habit.scheduleDaysMask and (1 shl it) != 0 }.joinToString(", ") { names[it] }
         }
     }
+    return listOfNotNull(cadence, target).joinToString(" · ")
 }
-
-private fun habitColor(tile: HabitTileUi): Color =
-    runCatching { Color(android.graphics.Color.parseColor(tile.habit.colorHex)) }.getOrDefault(Color(0xFFC9BCFF))

@@ -1,5 +1,6 @@
 package com.momentum.app.feature.finance
 
+import com.momentum.app.core.designsystem.components.habitAccentColor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,31 +64,12 @@ fun FinanceHeader(
     onBack: () -> Unit,
     action: (@Composable () -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            modifier = Modifier.size(32.dp).clickable(onClick = onBack),
-            shape = RoundedCornerShape(9.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", modifier = Modifier.size(17.dp))
-            }
-        }
-        Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                subtitle.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.25.sp,
-            )
-            Text(title, style = MaterialTheme.typography.headlineLarge)
-        }
-        action?.invoke()
-    }
+    com.momentum.app.core.designsystem.components.MomentumBackHeader(
+        eyebrow = subtitle,
+        title = title,
+        onBack = onBack,
+        action = action,
+    )
 }
 
 @Composable
@@ -119,9 +101,8 @@ fun FinanceCategoryIcon(
     modifier: Modifier = Modifier,
     size: androidx.compose.ui.unit.Dp = 44.dp,
 ) {
-    val accent = category?.colorHex?.let { hex ->
-        Color(android.graphics.Color.parseColor(hex))
-    } ?: MaterialTheme.colorScheme.primary
+    // Category colors are pastels; darken them in light mode so icons stay readable.
+    val accent = category?.colorHex?.let { hex -> habitAccentColor(hex) } ?: MaterialTheme.colorScheme.primary
     val icon = financeIcon(category?.iconName.orEmpty())
     Box(
         modifier = modifier
@@ -157,7 +138,7 @@ fun FinanceTransactionRow(
     ) {
         FinanceCategoryIcon(category, size = 40.dp)
         Column(modifier = Modifier.weight(1f)) {
-            Text(transaction.merchant, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(transaction.merchant, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 category?.name ?: "Uncategorized",
                 style = MaterialTheme.typography.bodySmall,
@@ -194,12 +175,7 @@ fun FinanceSurfaceCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
+    com.momentum.app.core.designsystem.components.MomentumSurface(modifier = modifier) {
         Box(modifier = Modifier.padding(16.dp)) { content() }
     }
 }

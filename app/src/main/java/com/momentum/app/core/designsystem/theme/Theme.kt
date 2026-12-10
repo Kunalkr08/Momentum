@@ -7,7 +7,8 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 private val LightColorScheme = lightColorScheme(
@@ -29,12 +30,13 @@ private val LightColorScheme = lightColorScheme(
     onSurfaceVariant = MomentumColors.LightMutedText,
     surfaceContainerLowest = MomentumColors.LightSurfaceContainerLowest,
     surfaceContainerLow = MomentumColors.LightSurfaceContainerLow,
-    surfaceContainer = MomentumColors.LightSurfaceVariant,
+    surfaceContainer = MomentumColors.LightSurfaceContainer,
     surfaceContainerHigh = MomentumColors.LightSurfaceContainerHigh,
     surfaceContainerHighest = MomentumColors.LightSurfaceContainerHighest,
     outline = MomentumColors.LightOutline,
     outlineVariant = MomentumColors.LightOutlineVariant,
-    error = Color(0xFFBA1A1A),
+    error = MomentumColors.LightError,
+    errorContainer = MomentumColors.LightErrorContainer,
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -56,30 +58,40 @@ private val DarkColorScheme = darkColorScheme(
     onSurfaceVariant = MomentumColors.DarkMutedText,
     surfaceContainerLowest = MomentumColors.DarkSurfaceContainerLowest,
     surfaceContainerLow = MomentumColors.DarkSurfaceContainerLow,
-    surfaceContainer = MomentumColors.DarkSurfaceVariant,
+    surfaceContainer = MomentumColors.DarkSurfaceContainer,
     surfaceContainerHigh = MomentumColors.DarkSurfaceContainerHigh,
     surfaceContainerHighest = MomentumColors.DarkSurfaceContainerHighest,
     outline = MomentumColors.DarkOutline,
     outlineVariant = MomentumColors.DarkOutlineVariant,
-    error = Color(0xFFFFB4AB),
+    error = MomentumColors.DarkError,
+    errorContainer = MomentumColors.DarkErrorContainer,
 )
 
 private val MomentumShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(17.dp),
-    extraLarge = RoundedCornerShape(22.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
+/** One spacing scale for the whole app: 4 / 8 / 12 / 16 / 20 / 24 / 32. */
 object MomentumSpacing {
     val extraSmall = 4.dp
     val small = 8.dp
+    val smallMedium = 12.dp
     val medium = 16.dp
+    val screen = 20.dp
     val large = 24.dp
     val extraLarge = 32.dp
     val extraExtraLarge = 40.dp
 }
+
+/** True when the current color scheme is the dark one. */
+val isMomentumDark: Boolean
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
 @Composable
 fun MomentumTheme(

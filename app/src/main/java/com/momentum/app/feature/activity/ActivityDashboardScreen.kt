@@ -1,5 +1,10 @@
 package com.momentum.app.feature.activity
 
+import com.momentum.app.core.designsystem.components.MomentumBackHeader
+import com.momentum.app.core.designsystem.components.MomentumCircleButton
+import com.momentum.app.core.designsystem.components.MomentumProgressRing
+import com.momentum.app.core.designsystem.components.MomentumSurface
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -99,31 +104,25 @@ fun ActivityDashboardScreen(
     }
     Scaffold(
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                }
-                Text(
-                    "Activity",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                IconButton(
-                    onClick = viewModel::refresh,
-                    enabled = !state.isRefreshing,
-                ) {
+            MomentumBackHeader(
+                eyebrow = "",
+                title = "Activity",
+                onBack = onBack,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+                action = {
                     if (state.isRefreshing) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        }
                     } else {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Refresh activity")
+                        MomentumCircleButton(
+                            icon = Icons.Outlined.Refresh,
+                            contentDescription = "Refresh activity",
+                            onClick = viewModel::refresh,
+                        )
                     }
-                }
-            }
+                },
+            )
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { insets ->
@@ -317,65 +316,36 @@ fun ActivityDashboardScreen(
 
 @Composable
 private fun StepsHeroCard(state: ActivityDashboardUiState) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-    ) {
-        Row(
+    MomentumSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "STEPS TODAY",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    state.stepCount.formatSteps(),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    "of ${state.stepGoal.formatSteps()} steps",
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.height(12.dp))
-                state.activity?.let {
-                    Text(
-                        "Synced ${it.lastSyncedAt.atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                } ?: Text(
-                    "No step data synced yet",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            Box(
-                modifier = Modifier.size(112.dp),
-                contentAlignment = Alignment.Center,
+            MomentumProgressRing(
+                progress = state.progress,
+                modifier = Modifier.size(180.dp),
+                strokeWidth = 14.dp,
             ) {
-                CircularProgressIndicator(
-                    progress = { state.progress },
-                    modifier = Modifier.fillMaxSize(),
-                    strokeWidth = 8.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f),
-                )
-                Text(
-                    "${(state.progress * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(state.stepCount.formatSteps(), style = MaterialTheme.typography.displaySmall)
+                    Text(
+                        "of ${state.stepGoal.formatSteps()} steps",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+            Text(
+                state.activity?.let {
+                    "${(state.progress * 100).roundToInt()}% of your goal · synced " +
+                        it.lastSyncedAt.atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))
+                } ?: "No step data synced yet",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -389,7 +359,8 @@ private fun ActivityMetricCard(
 ) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = MaterialTheme.shapes.large,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -404,7 +375,7 @@ private fun ActivityMetricCard(
 
 @Composable
 private fun HourlyActivitySection(state: ActivityDashboardUiState) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp)) {
             Text("Activity by hour", style = MaterialTheme.typography.titleMedium)
             Text(
@@ -438,7 +409,7 @@ private fun TrendSection(
     onSelect: (TrendPeriod) -> Unit,
 ) {
     val activities = if (selected == TrendPeriod.WEEK) state.week else state.month
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -526,7 +497,7 @@ private fun PermissionStatusCard(
     onRequestActivityRecognition: () -> Unit,
 ) {
     val capabilities = state.capabilities
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -583,7 +554,7 @@ private fun ActivitySettingsCard(
     onSelectSource: (PreferredActivitySource) -> Unit,
     onSetAutomaticSync: (Boolean) -> Unit,
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

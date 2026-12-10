@@ -134,7 +134,12 @@ class HabitEditorViewModel @Inject constructor(
     }
 
     fun toggleScheduleDay(dayIndex: Int) = _state.update {
-        it.copy(scheduleDaysMask = it.scheduleDaysMask xor (1 shl dayIndex))
+        // An empty mask means "every day" and is shown with all days selected,
+        // so the first tap removes that day instead of making it the only day.
+        val everyDay = 0b111_1111
+        val current = if (it.scheduleDaysMask == 0) everyDay else it.scheduleDaysMask
+        val next = current xor (1 shl dayIndex)
+        it.copy(scheduleDaysMask = if (next == everyDay) 0 else next)
     }
 
     fun toggleRestDay(dayIndex: Int) = _state.update {
