@@ -9,4 +9,8 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_momentum</item>
         <item name="postSplashScreenTheme">@style/Theme.Momentum</item>
     </style>
+    <!-- Invisible host for the face / fingerprint check when filling a password into another app. -->
+    <style name="Theme.Momentum.Autofill" parent="android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

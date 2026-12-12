@@ -2,8 +2,16 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="datastore/momentum_auth.preferences_pb" />
+        <exclude domain="database" path="momentum_vault.db" />
+        <exclude domain="database" path="momentum_vault.db-wal" />
+        <exclude domain="database" path="momentum_vault.db-shm" />
+        <exclude domain="sharedpref" path="momentum_vault_keys.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="datastore/momentum_auth.preferences_pb" />
+        <exclude domain="database" path="momentum_vault.db" />
+        <exclude domain="database" path="momentum_vault.db-wal" />
+        <exclude domain="database" path="momentum_vault.db-shm" />
+        <exclude domain="sharedpref" path="momentum_vault_keys.xml" />
     </device-transfer>
 </data-extraction-rules>

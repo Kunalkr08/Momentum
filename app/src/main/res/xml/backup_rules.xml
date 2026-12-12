@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="file" path="datastore/momentum_auth.preferences_pb" />
+    <exclude domain="database" path="momentum_vault.db" />
+    <exclude domain="database" path="momentum_vault.db-wal" />
+    <exclude domain="database" path="momentum_vault.db-shm" />
+    <exclude domain="sharedpref" path="momentum_vault_keys.xml" />
 </full-backup-content>

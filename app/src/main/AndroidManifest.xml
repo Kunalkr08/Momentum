@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Lets the password saver show an app's real name (e.g. "Demo Shop") for logins it saves. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
     <application
         android:name=".MomentumApplication"
@@ -54,6 +59,25 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
+        <activity
+            android:name=".feature.vault.autofill.AutofillUnlockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Momentum.Autofill" />
+        <service
+            android:name=".feature.vault.autofill.MomentumAutofillService"
+            android:exported="true"
+            android:label="Momentum"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
         <receiver
             android:name=".core.notification.ReminderAlarmReceiver"
             android:exported="false" />
