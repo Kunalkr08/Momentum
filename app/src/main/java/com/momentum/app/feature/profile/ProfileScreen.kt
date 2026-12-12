@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,6 +54,7 @@ import com.momentum.app.feature.onboarding.interestOptions
 fun ProfileScreen(
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
+    onOpenPasswords: () -> Unit = {},
     viewModel: PreferencesViewModel = hiltViewModel(),
     accountViewModel: AccountViewModel = hiltViewModel(),
 ) {
@@ -108,6 +110,15 @@ fun ProfileScreen(
                         neutral = account == null,
                     )
                 },
+                showChevron = true,
+            )
+        }
+
+        MomentumSurface(modifier = Modifier.fillMaxWidth(), onClick = onOpenPasswords) {
+            MomentumListRow(
+                title = "Passwords",
+                subtitle = "Saved logins, locked with your face",
+                leading = { MomentumIcon(Icons.Outlined.Lock, MaterialTheme.colorScheme.primary) },
                 showChevron = true,
             )
         }

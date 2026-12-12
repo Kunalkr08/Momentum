@@ -9,6 +9,7 @@ import com.momentum.app.core.notification.ReminderAlarmScheduler
 import com.momentum.app.core.notification.ReminderNotifications
 import com.momentum.app.data.activity.ActivitySyncScheduler
 import com.momentum.app.data.sync.SyncScheduler
+import com.momentum.app.data.vault.sync.VaultSyncScheduler
 import com.momentum.app.domain.repository.AccountRepository
 import com.momentum.app.domain.repository.ActivityRepository
 import dagger.hilt.android.HiltAndroidApp
@@ -26,6 +27,7 @@ class MomentumApplication : Application(), Configuration.Provider {
     @Inject lateinit var activityRepository: ActivityRepository
     @Inject lateinit var accountRepository: AccountRepository
     @Inject lateinit var syncScheduler: SyncScheduler
+    @Inject lateinit var vaultSyncScheduler: VaultSyncScheduler
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -36,6 +38,8 @@ class MomentumApplication : Application(), Configuration.Provider {
         super.onCreate()
         ReminderNotifications.createChannel(this)
         syncScheduler.ensurePeriodicSync()
+        vaultSyncScheduler.ensurePeriodic()
+        vaultSyncScheduler.enqueueNow()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 accountRepository.restoreSession()

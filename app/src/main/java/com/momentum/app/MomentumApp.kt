@@ -55,6 +55,10 @@ import com.momentum.app.feature.finance.FinanceHomeScreen
 import com.momentum.app.feature.finance.FinanceTransactionDetailScreen
 import com.momentum.app.feature.finance.FinanceTransactionEditorScreen
 import com.momentum.app.feature.finance.FinanceTransactionsScreen
+import com.momentum.app.feature.vault.VaultDetailScreen
+import com.momentum.app.feature.vault.VaultEditorScreen
+import com.momentum.app.feature.vault.VaultScreen
+import com.momentum.app.feature.vault.VaultSyncSetupScreen
 
 private object MomentumRoutes {
     const val Onboarding = "onboarding"
@@ -84,6 +88,10 @@ private object MomentumRoutes {
     const val FinanceBudgets = "finance/budgets"
     const val FinanceEditBudget = "finance/budget/{categoryId}/{monthKey}"
     const val FinanceAnalytics = "finance/analytics"
+    const val Vault = "vault"
+    const val VaultNew = "vault/new"
+    const val VaultSync = "vault/sync"
+    const val VaultEntry = "vault/entry/{entryId}"
 }
 
 private data class MainDestination(
@@ -237,8 +245,32 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                 ProfileScreen(
                     onBack = { navController.popBackStack() },
                     onOpenAccount = { navController.navigate(MomentumRoutes.Account) },
+                    onOpenPasswords = { navController.navigate(MomentumRoutes.Vault) },
                     viewModel = viewModel,
                 )
+            }
+            composable(MomentumRoutes.Vault) {
+                VaultScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenEntry = { id -> navController.navigate("vault/entry/$id") },
+                    onAdd = { navController.navigate(MomentumRoutes.VaultNew) },
+                    onSetUpSync = { navController.navigate(MomentumRoutes.VaultSync) },
+                )
+            }
+            composable(MomentumRoutes.VaultSync) {
+                VaultSyncSetupScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenAccount = { navController.navigate(MomentumRoutes.Account) },
+                )
+            }
+            composable(MomentumRoutes.VaultNew) {
+                VaultEditorScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = MomentumRoutes.VaultEntry,
+                arguments = listOf(navArgument("entryId") { type = NavType.StringType }),
+            ) {
+                VaultDetailScreen(onBack = { navController.popBackStack() })
             }
             composable(MomentumRoutes.Account) {
                 AccountScreen(onBack = { navController.popBackStack() })
