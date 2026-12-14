@@ -30,13 +30,14 @@ class AlarmRepositoryImplTest {
 
     @Test
     fun `editing a snoozed alarm clears its snooze`() = runBlocking {
-        dao.upsert(alarm.copy(snoozedUntilEpochMillis = 1_000L).toEntity())
+        dao.upsert(alarm.copy(snoozedUntilEpochMillis = 1_000L, snoozeCount = 2).toEntity())
 
-        repository.saveAlarm(alarm.copy(hour = 10, snoozedUntilEpochMillis = 1_000L))
+        repository.saveAlarm(alarm.copy(hour = 10, snoozedUntilEpochMillis = 1_000L, snoozeCount = 2))
 
         val saved = repository.getAlarm("rent")!!
         assertEquals(10, saved.hour)
         assertNull(saved.snoozedUntilEpochMillis)
+        assertEquals(0, saved.snoozeCount)
     }
 }
 
@@ -56,11 +57,11 @@ private class FakeAlarmDao : AlarmDao {
     }
 
     override suspend fun setEnabled(id: String, enabled: Boolean) {
-        rows.value[id]?.let { upsert(it.copy(enabled = enabled, snoozedUntilEpochMillis = null)) }
+        rows.value[id]?.let { upsert(it.copy(enabled = enabled, snoozedUntilEpochMillis = null, snoozeCount = 0)) }
     }
 
-    override suspend fun setSnoozedUntil(id: String, snoozedUntil: Long?) {
-        rows.value[id]?.let { upsert(it.copy(snoozedUntilEpochMillis = snoozedUntil)) }
+    override suspend fun setSnooze(id: String, snoozedUntil: Long?, snoozeCount: Int) {
+        rows.value[id]?.let { upsert(it.copy(snoozedUntilEpochMillis = snoozedUntil, snoozeCount = snoozeCount)) }
     }
 
     override suspend fun delete(id: String) {

@@ -66,7 +66,7 @@ object AlarmNotifications {
         val title = alarm.label.ifBlank { context.getString(R.string.alarm_default_label) }
         val clock = AlarmFormatter.clock(alarm.time)
         val text = alarm.description.ifBlank { clock }
-        return NotificationCompat.Builder(context, RINGING_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, RINGING_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_momentum)
             .setContentTitle(title)
             .setContentText(text)
@@ -79,11 +79,14 @@ object AlarmNotifications {
             .setAutoCancel(false)
             .setContentIntent(fullScreen)
             .setFullScreenIntent(fullScreen, true)
-            .addAction(
+        if (alarm.snoozesLeft > 0) {
+            builder.addAction(
                 0,
                 context.getString(R.string.alarm_snooze_minutes, alarm.snoozeMinutes),
                 AlarmRingingService.pendingAction(context, AlarmRingingService.ACTION_SNOOZE, alarm.id),
             )
+        }
+        return builder
             .addAction(
                 0,
                 context.getString(R.string.alarm_dismiss),

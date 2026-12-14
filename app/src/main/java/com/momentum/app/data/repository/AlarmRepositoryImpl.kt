@@ -29,12 +29,13 @@ class AlarmRepositoryImpl @Inject constructor(
             "Alarm description must be at most ${Alarm.MAX_DESCRIPTION_LENGTH} characters."
         }
         require(alarm.snoozeMinutes in 1..60) { "Snooze must be between 1 and 60 minutes." }
-        dao.upsert(alarm.copy(snoozedUntilEpochMillis = null).toEntity())
+        dao.upsert(alarm.copy(snoozedUntilEpochMillis = null, snoozeCount = 0).toEntity())
     }
 
     override suspend fun setEnabled(id: String, enabled: Boolean) = dao.setEnabled(id, enabled)
 
-    override suspend fun setSnoozedUntil(id: String, epochMillis: Long?) = dao.setSnoozedUntil(id, epochMillis)
+    override suspend fun setSnooze(id: String, epochMillis: Long?, snoozeCount: Int) =
+        dao.setSnooze(id, epochMillis, snoozeCount)
 
     override suspend fun deleteAlarm(id: String) = dao.delete(id)
 }

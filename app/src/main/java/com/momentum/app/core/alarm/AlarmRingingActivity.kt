@@ -215,7 +215,15 @@ internal fun RingingScreen(
             ) {
                 Text(androidx.compose.ui.res.stringResource(R.string.alarm_dismiss), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
-            OutlinedButton(
+            if (alarm.snoozesLeft <= 0) {
+                Text(
+                    androidx.compose.ui.res.stringResource(R.string.alarm_no_snoozes_left),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            } else OutlinedButton(
                 onClick = onSnooze,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(999.dp),
@@ -228,6 +236,19 @@ internal fun RingingScreen(
                     androidx.compose.ui.res.stringResource(R.string.alarm_snooze_minutes, alarm.snoozeMinutes),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (alarm.snoozesLeft in 1 until com.momentum.app.domain.model.Alarm.MAX_SNOOZES) {
+                Text(
+                    androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.alarm_snoozes_left,
+                        alarm.snoozesLeft,
+                        alarm.snoozesLeft,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
                 )
             }
         }

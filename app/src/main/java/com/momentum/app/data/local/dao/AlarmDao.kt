@@ -23,11 +23,11 @@ interface AlarmDao {
     @Upsert
     suspend fun upsert(alarm: AlarmEntity)
 
-    @Query("UPDATE alarms SET enabled = :enabled, snoozedUntilEpochMillis = NULL WHERE id = :id")
+    @Query("UPDATE alarms SET enabled = :enabled, snoozedUntilEpochMillis = NULL, snoozeCount = 0 WHERE id = :id")
     suspend fun setEnabled(id: String, enabled: Boolean)
 
-    @Query("UPDATE alarms SET snoozedUntilEpochMillis = :snoozedUntil WHERE id = :id")
-    suspend fun setSnoozedUntil(id: String, snoozedUntil: Long?)
+    @Query("UPDATE alarms SET snoozedUntilEpochMillis = :snoozedUntil, snoozeCount = :snoozeCount WHERE id = :id")
+    suspend fun setSnooze(id: String, snoozedUntil: Long?, snoozeCount: Int)
 
     @Query("DELETE FROM alarms WHERE id = :id")
     suspend fun delete(id: String)

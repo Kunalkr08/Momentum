@@ -19,6 +19,7 @@ fun AlarmEntity.toDomain() = Alarm(
     startDate = LocalDate.parse(startDateKey),
     createdAtEpochMillis = createdAtEpochMillis,
     snoozedUntilEpochMillis = snoozedUntilEpochMillis,
+    snoozeCount = snoozeCount,
 )
 
 fun Alarm.toEntity() = AlarmEntity(
@@ -36,4 +37,5 @@ fun Alarm.toEntity() = AlarmEntity(
     startDateKey = startDate.toString(),
     createdAtEpochMillis = createdAtEpochMillis,
     snoozedUntilEpochMillis = snoozedUntilEpochMillis,
+    snoozeCount = snoozeCount,
 )

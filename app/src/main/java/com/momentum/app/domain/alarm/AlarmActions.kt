@@ -24,49 +24,57 @@ class AlarmActions @Inject constructor(
      * The alarm manager fired [alarmId], for a regular ring or a snooze. Clears the snooze, lines up
      * the following regular ring straight away (so it is set even if this ring is never answered),
      * and returns the alarm to ring, or null if it was turned off or deleted in the meantime.
+     * A snooze ring keeps the ring's snooze count; a regular ring starts a fresh count.
      * After the last ring of a rule the alarm stays on until it is dismissed, so it can still be snoozed.
      */
     suspend fun onFired(alarmId: String): Alarm? {
         val alarm = repository.getAlarm(alarmId)?.takeIf { it.enabled } ?: return null
-        repository.setSnoozedUntil(alarmId, null)
-        val cleared = alarm.copy(snoozedUntilEpochMillis = null)
+        val nowMillis = now().toInstant().toEpochMilli()
+        val snoozeRing = alarm.snoozedUntilEpochMillis?.let { it <= nowMillis + FIRE_SLACK_MILLIS } == true
+        val count = if (snoozeRing) alarm.snoozeCount else 0
+        repository.setSnooze(alarmId, null, count)
+        val ringing = alarm.copy(snoozedUntilEpochMillis = null, snoozeCount = count)
         if (RecurrenceCalculator.nextOccurrence(alarm.rule, now()) != null) {
-            scheduler.schedule(cleared)
+            scheduler.schedule(ringing)
         } else {
             scheduler.cancel(alarmId)
         }
-        return cleared
+        return ringing
     }
 
     /**
-     * Rings [alarmId] again after its own snooze length, counted from now. Snoozing can be repeated
-     * without limit. The regular schedule is untouched: the next regular ring still comes after the snooze.
-     * Returns the time it will ring again, or null if the alarm no longer exists or is off.
+     * Rings [alarmId] again after its own snooze length, counted from now, up to [Alarm.MAX_SNOOZES]
+     * times per ring. The regular schedule is untouched: the next regular ring still comes after the snooze.
+     * Returns the time it will ring again, or null if it can't be snoozed (no snoozes left, off or deleted).
      */
     suspend fun snooze(alarmId: String): Long? {
-        val alarm = repository.getAlarm(alarmId)?.takeIf { it.enabled } ?: return null
+        val alarm = repository.getAlarm(alarmId)?.takeIf { it.enabled && it.snoozesLeft > 0 } ?: return null
         val until = now().toInstant().toEpochMilli() + alarm.snoozeMinutes * MILLIS_PER_MINUTE
-        repository.setSnoozedUntil(alarmId, until)
-        scheduler.schedule(alarm.copy(snoozedUntilEpochMillis = until))
+        val count = alarm.snoozeCount + 1
+        repository.setSnooze(alarmId, until, count)
+        scheduler.schedule(alarm.copy(snoozedUntilEpochMillis = until, snoozeCount = count))
         return until
     }
 
     /**
-     * Stops [alarmId] for this ring, whether it is ringing or snoozed: drops any pending snooze and lines
-     * up the next regular ring. A one-off alarm, or the last ring of a repeat, is switched off.
+     * Stops [alarmId] for this ring, whether it is ringing or snoozed: drops any pending snooze, resets
+     * the snooze count and lines up the next regular ring. A one-off alarm, or the last ring of a repeat,
+     * is switched off.
      */
     suspend fun dismiss(alarmId: String) {
         val alarm = repository.getAlarm(alarmId) ?: return
-        repository.setSnoozedUntil(alarmId, null)
+        repository.setSnooze(alarmId, null, 0)
         if (RecurrenceCalculator.nextOccurrence(alarm.rule, now()) == null) {
             repository.setEnabled(alarmId, false)
             scheduler.cancel(alarmId)
         } else {
-            scheduler.schedule(alarm.copy(snoozedUntilEpochMillis = null))
+            scheduler.schedule(alarm.copy(snoozedUntilEpochMillis = null, snoozeCount = 0))
         }
     }
 
     private companion object {
         const val MILLIS_PER_MINUTE = 60_000L
+        /** A snooze firing up to this early still counts as the snooze ring. */
+        const val FIRE_SLACK_MILLIS = 60_000L
     }
 }

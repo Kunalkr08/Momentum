@@ -56,19 +56,51 @@ class SnoozeScenariosTest {
         assertEquals(until, repository.get("rent").snoozedUntilEpochMillis)
     }
 
-    // 2. Repeated snoozes: no limit, each counted from the moment of snoozing.
+    // 2. Repeated snoozes: up to three per ring, each counted from the moment of snoozing.
     @Test
-    fun `snoozing again and again keeps pushing the ring back`() = runBlocking {
+    fun `a ring can be snoozed three times, then only dismissed`() = runBlocking {
         repository.put(monthlyOnFirst)
-        repeat(5) { round ->
-            actions.onFired("rent")
+        assertEquals(3, actions.onFired("rent")!!.snoozesLeft)
+        repeat(Alarm.MAX_SNOOZES) { round ->
             val until = actions.snooze("rent")
             assertEquals(clock.millis() + 10 * 60_000L, until)
             assertTrue(scheduler.trigger("rent")!!.isSnooze)
             clock.advance(Duration.ofMinutes(10)) // the snooze fires
-            assertEquals("round $round", at(2027, 1, 1, 9, 10 * (round + 1)), clock.millis())
+            val ringing = actions.onFired("rent")!!
+            assertEquals("round $round", Alarm.MAX_SNOOZES - round - 1, ringing.snoozesLeft)
         }
-        assertNotNull(actions.onFired("rent"))
+
+        assertNull(actions.snooze("rent")) // no snoozes left
+        assertNull(repository.get("rent").snoozedUntilEpochMillis)
+        assertEquals(AlarmTrigger(at(2027, 2, 1, 9, 0), isSnooze = false), scheduler.trigger("rent"))
+    }
+
+    @Test
+    fun `snooze count is saved with the snooze and resets on dismiss`() = runBlocking {
+        repository.put(monthlyOnFirst)
+        actions.onFired("rent")
+        actions.snooze("rent")
+        assertEquals(1, repository.get("rent").snoozeCount) // stored with snoozedUntil, so a reboot keeps it
+
+        clock.advance(Duration.ofMinutes(10))
+        assertEquals(2, actions.onFired("rent")!!.snoozesLeft)
+        actions.dismiss("rent")
+        assertEquals(0, repository.get("rent").snoozeCount)
+    }
+
+    @Test
+    fun `the next regular ring starts with a full set of snoozes`() = runBlocking {
+        repository.put(daily)
+        actions.onFired("daily")
+        repeat(Alarm.MAX_SNOOZES) {
+            actions.snooze("daily")
+            clock.advance(Duration.ofMinutes(10))
+            actions.onFired("daily")
+        }
+        assertEquals(0, repository.get("daily").snoozesLeft)
+
+        clock.advance(Duration.ofDays(1)) // next day's regular ring
+        assertEquals(Alarm.MAX_SNOOZES, actions.onFired("daily")!!.snoozesLeft)
     }
 
     // 3. Dismiss a snoozed alarm before it rings again (from the "Snoozed" notification).
@@ -275,14 +307,14 @@ private class FakeAlarmRepository : AlarmRepository {
 
     override suspend fun getEnabledAlarms(): List<Alarm> = alarms.value.values.filter { it.enabled }
 
-    override suspend fun saveAlarm(alarm: Alarm) = put(alarm.copy(snoozedUntilEpochMillis = null))
+    override suspend fun saveAlarm(alarm: Alarm) = put(alarm.copy(snoozedUntilEpochMillis = null, snoozeCount = 0))
 
     override suspend fun setEnabled(id: String, enabled: Boolean) {
-        alarms.value[id]?.let { put(it.copy(enabled = enabled, snoozedUntilEpochMillis = null)) }
+        alarms.value[id]?.let { put(it.copy(enabled = enabled, snoozedUntilEpochMillis = null, snoozeCount = 0)) }
     }
 
-    override suspend fun setSnoozedUntil(id: String, epochMillis: Long?) {
-        alarms.value[id]?.let { put(it.copy(snoozedUntilEpochMillis = epochMillis)) }
+    override suspend fun setSnooze(id: String, epochMillis: Long?, snoozeCount: Int) {
+        alarms.value[id]?.let { put(it.copy(snoozedUntilEpochMillis = epochMillis, snoozeCount = snoozeCount)) }
     }
 
     override suspend fun deleteAlarm(id: String) {

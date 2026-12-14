@@ -1,5 +1,6 @@
 package com.momentum.app.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -23,4 +24,7 @@ data class AlarmEntity(
     val createdAtEpochMillis: Long,
     /** When a snoozed ring is due, so a snooze survives a reboot. */
     val snoozedUntilEpochMillis: Long?,
+    /** Snoozes used in the current ring; reset by a dismiss or the next regular ring. */
+    @ColumnInfo(defaultValue = "0")
+    val snoozeCount: Int = 0,
 )

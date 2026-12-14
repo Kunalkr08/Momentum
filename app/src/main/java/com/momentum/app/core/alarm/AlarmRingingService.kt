@@ -42,6 +42,8 @@ data class RingingAlarm(
     val repeatSummary: String,
     val sound: String,
     val snoozeMinutes: Int,
+    /** Snoozes still allowed in this ring; 0 means only Dismiss is offered. */
+    val snoozesLeft: Int = com.momentum.app.domain.model.Alarm.MAX_SNOOZES,
 ) {
     val time: LocalTime get() = LocalTime.of(hour, minute)
 }
@@ -104,7 +106,11 @@ class AlarmRingingService : Service() {
         AlarmRingingState.current.value?.takeIf { it.id != alarm.id }?.let { previous ->
             scope.launch {
                 try {
-                    actions.snooze(previous.id)
+                    if (actions.snooze(previous.id) == null) {
+                        // No snoozes left for it: count it as missed rather than lose it silently.
+                        AlarmNotifications.showMissed(this@AlarmRingingService, previous)
+                        actions.dismiss(previous.id)
+                    }
                 } catch (exception: Exception) {
                     Log.e(TAG, "Could not snooze the alarm that was ringing.", exception)
                 }
@@ -138,6 +144,9 @@ class AlarmRingingService : Service() {
     }
 
     private fun snooze(alarmId: String) {
+        val ringing = AlarmRingingState.current.value
+        // Out of snoozes (e.g. a stale notification action): keep ringing until it is dismissed.
+        if (ringing?.id == alarmId && ringing.snoozesLeft <= 0) return
         finishRinging { actions.snooze(alarmId) }
     }
 
@@ -244,6 +253,7 @@ class AlarmRingingService : Service() {
             repeatSummary = getStringExtra(EXTRA_REPEAT).orEmpty(),
             sound = getStringExtra(EXTRA_SOUND).orEmpty(),
             snoozeMinutes = getIntExtra(EXTRA_SNOOZE, DEFAULT_SNOOZE_MINUTES),
+            snoozesLeft = getIntExtra(EXTRA_SNOOZES_LEFT, com.momentum.app.domain.model.Alarm.MAX_SNOOZES),
         )
     }
 
@@ -259,6 +269,7 @@ class AlarmRingingService : Service() {
         private const val EXTRA_REPEAT = "alarm_repeat"
         private const val EXTRA_SOUND = "alarm_sound"
         private const val EXTRA_SNOOZE = "alarm_snooze"
+        private const val EXTRA_SNOOZES_LEFT = "alarm_snoozes_left"
         private const val DEFAULT_SNOOZE_MINUTES = 10
         private const val AUTO_SILENCE_MINUTES = 10
         private const val AUTO_SILENCE_MILLIS = AUTO_SILENCE_MINUTES * 60_000L
@@ -275,6 +286,7 @@ class AlarmRingingService : Service() {
                 .putExtra(EXTRA_REPEAT, alarm.repeatSummary)
                 .putExtra(EXTRA_SOUND, alarm.sound)
                 .putExtra(EXTRA_SNOOZE, alarm.snoozeMinutes)
+                .putExtra(EXTRA_SNOOZES_LEFT, alarm.snoozesLeft)
 
         fun actionIntent(context: Context, action: String, alarmId: String): Intent =
             Intent(context, AlarmRingingService::class.java).setAction(action).putExtra(EXTRA_ID, alarmId)

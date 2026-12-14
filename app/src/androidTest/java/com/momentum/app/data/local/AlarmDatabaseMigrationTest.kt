@@ -24,7 +24,7 @@ class AlarmDatabaseMigrationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun versionFourMigratesToAlarmsTable() {
+    fun versionFourMigratesToAlarmsTableWithSnoozeCount() {
         context.deleteDatabase(TEST_DATABASE)
         val helper = FrameworkSQLiteOpenHelperFactory().create(
             SupportSQLiteOpenHelper.Configuration.builder(context)
@@ -38,6 +38,11 @@ class AlarmDatabaseMigrationTest {
         try {
             val database = helper.writableDatabase
             MomentumDatabase.MIGRATION_4_5.migrate(database)
+            MomentumDatabase.MIGRATION_5_6.migrate(database)
+            database.query("SELECT COUNT(*) FROM pragma_table_info('alarms') WHERE name = 'snoozeCount'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
             database.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'alarms'").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals(1, cursor.getInt(0))
@@ -67,7 +72,7 @@ class AlarmDatabaseMigrationTest {
             database.alarmDao().upsert(alarm.toEntity())
             assertEquals(alarm, database.alarmDao().getById("rent")?.toDomain())
 
-            database.alarmDao().setSnoozedUntil("rent", 123L)
+            database.alarmDao().setSnooze("rent", 123L, 1)
             assertEquals(123L, database.alarmDao().getById("rent")?.snoozedUntilEpochMillis)
             database.alarmDao().setEnabled("rent", false)
             assertEquals(listOf<Any>(), database.alarmDao().getEnabled())

@@ -12,7 +12,8 @@ interface AlarmRepository {
     /** Inserts or replaces the alarm and clears any pending snooze. */
     suspend fun saveAlarm(alarm: Alarm)
     suspend fun setEnabled(id: String, enabled: Boolean)
-    suspend fun setSnoozedUntil(id: String, epochMillis: Long?)
+    /** Sets when a snoozed ring is due (null: not snoozed) and how many snoozes this ring has used. */
+    suspend fun setSnooze(id: String, epochMillis: Long?, snoozeCount: Int)
     suspend fun deleteAlarm(id: String)
 }
 

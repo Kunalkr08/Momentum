@@ -24,7 +24,11 @@ data class Alarm(
     val createdAtEpochMillis: Long = 0L,
     /** When a snoozed ring is due, or null if the alarm is not snoozed. */
     val snoozedUntilEpochMillis: Long? = null,
+    /** Snoozes used in the current ring, up to [MAX_SNOOZES]. */
+    val snoozeCount: Int = 0,
 ) {
+    val snoozesLeft: Int get() = (MAX_SNOOZES - snoozeCount).coerceAtLeast(0)
+
     val time: LocalTime get() = LocalTime.of(hour, minute)
 
     val rule: AlarmRule get() = AlarmRule(time, recurrence, startDate, endRule)
@@ -33,6 +37,8 @@ data class Alarm(
         const val DEFAULT_SNOOZE_MINUTES = 10
         const val MAX_DESCRIPTION_LENGTH = 300
         const val MAX_LABEL_LENGTH = 60
+        /** Snoozes allowed per ring; after that only Dismiss is offered. */
+        const val MAX_SNOOZES = 3
     }
 }
 

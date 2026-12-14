@@ -56,6 +56,7 @@ class AlarmReceiver : BroadcastReceiver() {
             repeatSummary = AlarmFormatter.repeatSummary(alarm.recurrence, alarm.startDate),
             sound = alarm.sound,
             snoozeMinutes = alarm.snoozeMinutes,
+            snoozesLeft = alarm.snoozesLeft,
         )
         try {
             ContextCompat.startForegroundService(context, AlarmRingingService.ringIntent(context, ringing))
