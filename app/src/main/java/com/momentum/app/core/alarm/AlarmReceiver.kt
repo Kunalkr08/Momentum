@@ -6,13 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.momentum.app.domain.alarm.AlarmActions
 import com.momentum.app.domain.alarm.AlarmFormatter
-import com.momentum.app.domain.alarm.RecurrenceCalculator
 import com.momentum.app.domain.repository.AlarmRepository
 import com.momentum.app.domain.repository.AlarmScheduler
 import dagger.hilt.android.AndroidEntryPoint
-import java.time.ZoneId
-import java.time.ZonedDateTime
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +21,7 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class AlarmReceiver : BroadcastReceiver() {
     @Inject lateinit var repository: AlarmRepository
-    @Inject lateinit var scheduler: AlarmScheduler
+    @Inject lateinit var actions: AlarmActions
 
     override fun onReceive(context: Context, intent: Intent) {
         val segments = intent.data?.pathSegments.orEmpty()
@@ -33,6 +31,7 @@ class AlarmReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     ACTION_FIRE -> ring(context, alarmId)
+                    ACTION_DISMISS_SNOOZE -> actions.dismiss(alarmId)
                     ACTION_REMIND -> repository.getAlarm(alarmId)
                         ?.takeIf { it.enabled }
                         ?.let { AlarmNotifications.showDayBefore(context, it) }
@@ -46,7 +45,8 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     private suspend fun ring(context: Context, alarmId: String) {
-        val alarm = repository.getAlarm(alarmId)?.takeIf { it.enabled } ?: return
+        // Clears any snooze and lines up the following ring before this one starts.
+        val alarm = actions.onFired(alarmId) ?: return
         val ringing = RingingAlarm(
             id = alarm.id,
             label = alarm.label,
@@ -65,19 +65,12 @@ class AlarmReceiver : BroadcastReceiver() {
             Log.w(TAG, "Could not start the ringing service; showing the alarm notification only.", exception)
             AlarmNotifications.showRingingFallback(context, ringing)
         }
-
-        // Line up the following ring straight away, so it is set even if this one is never answered.
-        // After the last ring the alarm stays on until it is dismissed, so it can still be snoozed.
-        repository.setSnoozedUntil(alarm.id, null)
-        val now = ZonedDateTime.now(ZoneId.systemDefault())
-        if (RecurrenceCalculator.nextOccurrence(alarm.rule, now) != null) {
-            scheduler.schedule(alarm.copy(snoozedUntilEpochMillis = null))
-        }
     }
 
     companion object {
         const val ACTION_FIRE = "com.momentum.app.action.ALARM_FIRE"
         const val ACTION_REMIND = "com.momentum.app.action.ALARM_REMIND_DAY_BEFORE"
+        const val ACTION_DISMISS_SNOOZE = "com.momentum.app.action.ALARM_DISMISS_SNOOZE"
         private const val TAG = "MomentumAlarm"
     }
 }

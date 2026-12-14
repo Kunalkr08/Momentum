@@ -36,8 +36,9 @@ class AndroidAlarmScheduler @Inject constructor(
         if (!alarm.enabled) return
         val now = ZonedDateTime.now(ZoneId.systemDefault())
         val nextRing = RecurrenceCalculator.nextOccurrence(alarm.rule, now)
-        val snoozedUntil = SnoozePolicy.triggerAt(alarm.snoozedUntilEpochMillis, now.toInstant().toEpochMilli())
-        val triggerAt = snoozedUntil ?: nextRing?.toInstant()?.toEpochMilli() ?: return
+        val trigger = SnoozePolicy.nextTrigger(alarm, now) ?: return
+        val triggerAt = trigger.atEpochMillis
+        if (trigger.isSnooze) AlarmNotifications.showSnoozed(context, alarm, triggerAt)
 
         val fire = broadcast(alarm.id, AlarmReceiver.ACTION_FIRE)
         if (AlarmPermissions.canScheduleExactAlarms(context)) {
@@ -72,15 +73,14 @@ class AndroidAlarmScheduler @Inject constructor(
     override fun cancel(alarmId: String) {
         alarmManager.cancel(broadcast(alarmId, AlarmReceiver.ACTION_FIRE))
         alarmManager.cancel(broadcast(alarmId, AlarmReceiver.ACTION_REMIND))
+        AlarmNotifications.cancelSnoozed(context, alarmId)
     }
 
     /** Re-registers every enabled alarm, e.g. after a reboot, a clock or time-zone change, or an app update. */
     override suspend fun rescheduleAll() {
         val now = ZonedDateTime.now(ZoneId.systemDefault())
         repository.getEnabledAlarms().forEach { alarm ->
-            val snoozePending =
-                SnoozePolicy.triggerAt(alarm.snoozedUntilEpochMillis, now.toInstant().toEpochMilli()) != null
-            if (!snoozePending && RecurrenceCalculator.nextOccurrence(alarm.rule, now) == null) {
+            if (SnoozePolicy.nextTrigger(alarm, now) == null) {
                 // A one-off alarm whose time passed while the device was off, or a repeat that has ended.
                 repository.setEnabled(alarm.id, false)
                 cancel(alarm.id)

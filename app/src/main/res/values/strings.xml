@@ -12,4 +12,10 @@
     <string name="alarm_snooze_minutes">Snooze %1$d min</string>
     <string name="alarm_day_before_title">Tomorrow: %1$s at %2$s</string>
     <string name="alarm_day_before_text">Your alarm rings tomorrow.</string>
+    <string name="alarm_status_channel_name">Snoozed and missed alarms</string>
+    <string name="alarm_status_channel_description">Shows a snoozed alarm until it rings again, and alarms nobody answered.</string>
+    <string name="alarm_snoozed_title">Snoozed: %1$s</string>
+    <string name="alarm_snoozed_text">Rings again at %1$s</string>
+    <string name="alarm_missed_title">Missed alarm: %1$s</string>
+    <string name="alarm_missed_text">Rang at %1$s. Nobody answered, so it stopped.</string>
 </resources>

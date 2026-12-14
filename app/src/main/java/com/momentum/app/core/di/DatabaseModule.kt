@@ -92,6 +92,10 @@ object DatabaseProviders {
     @Provides
     fun provideAlarmDao(database: MomentumDatabase): AlarmDao = database.alarmDao()
 
+    /** The device clock; alarms read the time through it so tests can fix it. */
+    @Provides
+    fun provideClock(): java.time.Clock = DeviceClock
+
     @Provides
     fun provideSyncMetadataDao(database: MomentumDatabase): SyncMetadataDao = database.syncMetadataDao()
 }

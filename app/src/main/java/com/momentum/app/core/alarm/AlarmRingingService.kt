@@ -19,13 +19,9 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.ServiceCompat
-import com.momentum.app.domain.alarm.RecurrenceCalculator
-import com.momentum.app.domain.repository.AlarmRepository
-import com.momentum.app.domain.repository.AlarmScheduler
+import com.momentum.app.domain.alarm.AlarmActions
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.LocalTime
-import java.time.ZoneId
-import java.time.ZonedDateTime
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,17 +62,22 @@ object AlarmRingingState {
  */
 @AndroidEntryPoint
 class AlarmRingingService : Service() {
-    @Inject lateinit var repository: AlarmRepository
-    @Inject lateinit var scheduler: AlarmScheduler
+    @Inject lateinit var actions: AlarmActions
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val handler = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    /** Nobody answered: stop ringing and treat it as dismissed. */
+    /** Nobody answered: stop ringing, treat it as dismissed and leave a "Missed alarm" notification. */
     private val autoSilence = Runnable {
-        AlarmRingingState.current.value?.let { dismiss(it.id) } ?: finishRinging(null)
+        val ringing = AlarmRingingState.current.value
+        if (ringing == null) {
+            finishRinging(null)
+        } else {
+            AlarmNotifications.showMissed(this, ringing)
+            dismiss(ringing.id)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -99,6 +100,16 @@ class AlarmRingingService : Service() {
     }
 
     private fun startRinging(alarm: RingingAlarm) {
+        // Another alarm is still ringing: snooze it rather than drop it, so neither ring is lost.
+        AlarmRingingState.current.value?.takeIf { it.id != alarm.id }?.let { previous ->
+            scope.launch {
+                try {
+                    actions.snooze(previous.id)
+                } catch (exception: Exception) {
+                    Log.e(TAG, "Could not snooze the alarm that was ringing.", exception)
+                }
+            }
+        }
         ServiceCompat.startForeground(
             this,
             AlarmNotifications.RINGING_NOTIFICATION_ID,
@@ -127,28 +138,11 @@ class AlarmRingingService : Service() {
     }
 
     private fun snooze(alarmId: String) {
-        val current = AlarmRingingState.current.value
-        val minutes = current?.takeIf { it.id == alarmId }?.snoozeMinutes ?: DEFAULT_SNOOZE_MINUTES
-        val until = System.currentTimeMillis() + minutes * 60_000L
-        finishRinging {
-            repository.setSnoozedUntil(alarmId, until)
-            repository.getAlarm(alarmId)?.let(scheduler::schedule)
-        }
+        finishRinging { actions.snooze(alarmId) }
     }
 
     private fun dismiss(alarmId: String) {
-        finishRinging {
-            repository.setSnoozedUntil(alarmId, null)
-            val alarm = repository.getAlarm(alarmId) ?: return@finishRinging
-            if (RecurrenceCalculator.nextOccurrence(alarm.rule, ZonedDateTime.now(ZoneId.systemDefault())) == null) {
-                // A one-off alarm, or the last ring of a repeat: switch it off.
-                repository.setEnabled(alarmId, false)
-                scheduler.cancel(alarmId)
-            } else {
-                // Schedules the next occurrence (and drops a snooze if one was pending).
-                scheduler.schedule(alarm.copy(snoozedUntilEpochMillis = null))
-            }
-        }
+        finishRinging { actions.dismiss(alarmId) }
     }
 
     private fun finishRinging(afterStop: (suspend () -> Unit)?) {
@@ -266,7 +260,8 @@ class AlarmRingingService : Service() {
         private const val EXTRA_SOUND = "alarm_sound"
         private const val EXTRA_SNOOZE = "alarm_snooze"
         private const val DEFAULT_SNOOZE_MINUTES = 10
-        private const val AUTO_SILENCE_MILLIS = 10 * 60_000L
+        private const val AUTO_SILENCE_MINUTES = 10
+        private const val AUTO_SILENCE_MILLIS = AUTO_SILENCE_MINUTES * 60_000L
         private const val TAG = "MomentumAlarm"
 
         fun ringIntent(context: Context, alarm: RingingAlarm): Intent =
