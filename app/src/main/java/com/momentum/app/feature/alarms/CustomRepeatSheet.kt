@@ -35,6 +35,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.momentum.app.core.designsystem.components.MomentumPrimaryButton
+import com.momentum.app.core.designsystem.components.MomentumSegmented
 import com.momentum.app.domain.alarm.AlarmFormatter
 import com.momentum.app.domain.alarm.RecurrenceCalculator
 import com.momentum.app.domain.model.AlarmEndRule
@@ -110,7 +112,7 @@ internal fun CustomRepeatSheet(
                         label = custom.unit.name.lowercase(),
                     )
                 }
-                Segmented(
+                MomentumSegmented(
                     options = listOf(
                         RepeatUnit.DAYS to "Days",
                         RepeatUnit.WEEKS to "Weeks",
@@ -167,12 +169,7 @@ internal fun CustomRepeatSheet(
                 if (upcoming.isEmpty()) " · won't ring" else " · next ${AlarmFormatter.upcomingDates(upcoming).replace(" · ", ", ")}"
             InfoLine(Icons.Outlined.Repeat, summary, emphasised = true)
 
-            Button(
-                onClick = { onDone(custom, endRule) },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-            ) { Text("Done", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            MomentumPrimaryButton(text = "Done", onClick = { onDone(custom, endRule) })
         }
     }
 

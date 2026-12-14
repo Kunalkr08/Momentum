@@ -49,19 +49,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.momentum.app.core.designsystem.components.MomentumSurface
 import com.momentum.app.domain.alarm.AlarmFormatter
 import java.time.DayOfWeek
 
-internal val AlarmCardShape = RoundedCornerShape(20.dp)
-
-/** A borderless rounded card on the screen background, as in the alarm designs. */
+/** The shared Momentum card with a padded column inside. */
 @Composable
 internal fun AlarmCard(
     modifier: Modifier = Modifier,
     contentPadding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), shape = AlarmCardShape, color = MaterialTheme.colorScheme.surface) {
+    MomentumSurface(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -73,33 +72,6 @@ internal fun AlarmCard(
 @Composable
 internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier = modifier, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-}
-
-/** Two to four mutually exclusive options in a pill, e.g. "On a date / On a weekday". */
-@Composable
-internal fun <T> Segmented(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, (value, label) ->
-            SegmentedButton(
-                selected = value == selected,
-                onClick = { onSelect(value) },
-                shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    inactiveContainerColor = MaterialTheme.colorScheme.surface,
-                    inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                icon = {},
-                label = { Text(label, maxLines = 1) },
-            )
-        }
-    }
 }
 
 /** Seven round toggles, Monday first. */
@@ -262,11 +234,6 @@ internal fun SettingRow(
     }
 }
 
-@Composable
-internal fun RowDivider() {
-    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-}
-
 /** A tinted line with an icon, used for "Rings every month on the 1st at 9:00 AM." */
 @Composable
 internal fun InfoLine(
@@ -296,17 +263,3 @@ internal fun InfoLine(
     }
 }
 
-/** Round back/close button used at the top of the alarm screens. */
-@Composable
-internal fun RoundIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier.size(44.dp),
-        colors = IconButtonDefaults.iconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(22.dp))
-    }
-}

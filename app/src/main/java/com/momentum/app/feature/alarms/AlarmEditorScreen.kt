@@ -78,6 +78,12 @@ import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.momentum.app.core.designsystem.components.MomentumBackHeader
+import com.momentum.app.core.designsystem.components.MomentumChip
+import com.momentum.app.core.designsystem.components.MomentumListCard
+import com.momentum.app.core.designsystem.components.MomentumPrimaryButton
+import com.momentum.app.core.designsystem.components.MomentumRowDivider
+import com.momentum.app.core.designsystem.components.MomentumSegmented
 import com.momentum.app.domain.alarm.AlarmFormatter
 import com.momentum.app.domain.model.Alarm
 import com.momentum.app.domain.model.AlarmRecurrence
@@ -136,20 +142,20 @@ private fun AlarmEditorContent(
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            RoundIconButton(Icons.Outlined.Close, "Close", onClose)
-            Text(
-                if (state.isNew) "New alarm" else "Edit alarm",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            if (!state.isNew) {
-                IconButton(onClick = { confirmDelete = true }) {
-                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete alarm", tint = colors.onSurfaceVariant)
+        MomentumBackHeader(
+            eyebrow = "",
+            title = if (state.isNew) "New alarm" else "Edit alarm",
+            onBack = onClose,
+            action = if (state.isNew) {
+                null
+            } else {
+                {
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete alarm", tint = colors.onSurfaceVariant)
+                    }
                 }
-            }
-        }
+            },
+        )
 
         TimeCard(draft, state.firstRing, onPickTime = { showTimePicker = true }, onTime = onTime)
 
@@ -171,31 +177,12 @@ private fun AlarmEditorContent(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RepeatKind.entries.forEach { kind ->
                     val selected = draft.repeatKind == kind
-                    FilterChip(
+                    MomentumChip(
+                        label = kind.label,
                         selected = selected,
                         onClick = {
                             if (kind == RepeatKind.CUSTOM) showCustomSheet = true else onUpdate { it.copy(repeatKind = kind) }
                         },
-                        label = { Text(kind.label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium) },
-                        leadingIcon = if (selected) {
-                            { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else {
-                            null
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = colors.surface,
-                            selectedContainerColor = colors.primary,
-                            selectedLabelColor = colors.onPrimary,
-                            selectedLeadingIconColor = colors.onPrimary,
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = colors.outlineVariant,
-                            selectedBorderColor = colors.primary,
-                        ),
-                        modifier = Modifier.height(40.dp),
                     )
                 }
             }
@@ -234,27 +221,25 @@ private fun AlarmEditorContent(
             )
         }
 
-        Surface(shape = AlarmCardShape, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                SettingRow("Next rings", state.upcoming.ifEmpty { "—" }, onClick = null)
-                RowDivider()
-                SoundRow(draft.sound) { sound -> onUpdate { it.copy(sound = sound) } }
-                RowDivider()
-                SettingRow("Snooze", "${draft.snoozeMinutes} min", onClick = { showSnooze = true })
-                RowDivider()
-                SettingRow(
-                    "Remind me a day before",
-                    "",
-                    onClick = { onUpdate { it.copy(remindDayBefore = !it.remindDayBefore) } },
-                    trailing = {
-                        Switch(
-                            checked = draft.remindDayBefore,
-                            onCheckedChange = { checked -> onUpdate { it.copy(remindDayBefore = checked) } },
-                            colors = SwitchDefaults.colors(checkedTrackColor = colors.primary, checkedThumbColor = colors.onPrimary),
-                        )
-                    },
-                )
-            }
+        MomentumListCard {
+            SettingRow("Next rings", state.upcoming.ifEmpty { "—" }, onClick = null)
+            MomentumRowDivider(startInset = 16.dp)
+            SoundRow(draft.sound) { sound -> onUpdate { it.copy(sound = sound) } }
+            MomentumRowDivider(startInset = 16.dp)
+            SettingRow("Snooze", "${draft.snoozeMinutes} min", onClick = { showSnooze = true })
+            MomentumRowDivider(startInset = 16.dp)
+            SettingRow(
+                "Remind me a day before",
+                "",
+                onClick = { onUpdate { it.copy(remindDayBefore = !it.remindDayBefore) } },
+                trailing = {
+                    Switch(
+                        checked = draft.remindDayBefore,
+                        onCheckedChange = { checked -> onUpdate { it.copy(remindDayBefore = checked) } },
+                        colors = SwitchDefaults.colors(checkedTrackColor = colors.primary, checkedThumbColor = colors.onPrimary),
+                    )
+                },
+            )
         }
 
         if (state.showErrors) {
@@ -264,15 +249,11 @@ private fun AlarmEditorContent(
         }
 
         Spacer(Modifier.height(4.dp))
-        Button(
+        MomentumPrimaryButton(
+            text = if (state.isNew) "Save alarm" else "Save changes",
             onClick = onSave,
             enabled = !state.isSaving,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(999.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-        ) {
-            Text(if (state.isNew) "Save alarm" else "Save changes", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        }
+        )
     }
 
     if (showTimePicker) {
@@ -469,7 +450,7 @@ private fun DateField(label: String, value: String, onClick: () -> Unit) {
 @Composable
 internal fun MonthlyPicker(choice: MonthlyChoice, onChange: (MonthlyChoice) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Segmented(
+    MomentumSegmented(
         options = listOf(MonthlyMode.ON_DATE to "On a date", MonthlyMode.ON_WEEKDAY to "On a weekday"),
         selected = choice.mode,
         onSelect = { onChange(choice.copy(mode = it)) },

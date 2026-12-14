@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.momentum.app.core.designsystem.components.MomentumBackHeader
+import com.momentum.app.core.designsystem.components.MomentumRowDivider
+import com.momentum.app.core.designsystem.components.SectionHeader
 import com.momentum.app.core.alarm.AlarmPermissionState
 import com.momentum.app.core.alarm.AlarmPermissions
 import com.momentum.app.domain.alarm.AlarmFormatter
@@ -94,16 +97,14 @@ fun AlarmsScreen(
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item {
-                RoundIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
-                Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (state.rows.isNotEmpty()) {
-                        Text(
-                            "${state.activeCount} on · ${state.pausedCount} off",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text("Alarms", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                MomentumBackHeader(eyebrow = "", title = "Alarms", onBack = onBack)
+                if (state.rows.isNotEmpty()) {
+                    Text(
+                        "${state.activeCount} on · ${state.pausedCount} off",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 56.dp, top = 2.dp),
+                    )
                 }
             }
             if (!permissions.allGranted && (state.rows.isNotEmpty() || !permissions.notificationsAllowed)) {
@@ -129,7 +130,7 @@ fun AlarmsScreen(
                 item { EmptyAlarms(Modifier.padding(top = 32.dp)) }
             }
             if (state.rows.isNotEmpty()) {
-                item { SectionTitle("All alarms", Modifier.padding(top = 24.dp, bottom = 10.dp)) }
+                item { SectionHeader(title = "All alarms", modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)) }
                 itemsIndexed(state.rows, key = { _, row -> row.alarm.id }) { index, row ->
                     val shape = when {
                         state.rows.size == 1 -> RoundedCornerShape(20.dp)
@@ -147,7 +148,7 @@ fun AlarmsScreen(
                                     viewModel.setEnabled(row.alarm, enabled)
                                 },
                             )
-                            if (index != state.rows.lastIndex) RowDivider()
+                            if (index != state.rows.lastIndex) MomentumRowDivider(startInset = 16.dp)
                         }
                     }
                 }
