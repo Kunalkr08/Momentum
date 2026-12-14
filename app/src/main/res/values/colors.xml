@@ -1,4 +1,6 @@
 <resources>
     <color name="ic_launcher_background">#A8F0BC</color>
     <color name="momentum_splash_background">#101311</color>
+    <!-- Matches MomentumColors.DarkBackground; the ringing screen is always dark. -->
+    <color name="momentum_alarm_ringing_background">#101114</color>
 </resources>

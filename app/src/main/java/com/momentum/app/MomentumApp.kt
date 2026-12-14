@@ -31,6 +31,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.momentum.app.feature.alarms.AlarmEditorScreen
+import com.momentum.app.feature.alarms.AlarmsScreen
 import com.momentum.app.feature.calendar.CalendarScreen
 import com.momentum.app.feature.activity.ActivityDashboardScreen
 import com.momentum.app.feature.account.AccountScreen
@@ -92,6 +94,9 @@ private object MomentumRoutes {
     const val VaultNew = "vault/new"
     const val VaultSync = "vault/sync"
     const val VaultEntry = "vault/entry/{entryId}"
+    const val Alarms = "alarms"
+    const val NewAlarm = "alarms/new"
+    const val EditAlarm = "alarms/edit/{alarmId}"
 }
 
 private data class MainDestination(
@@ -101,7 +106,10 @@ private data class MainDestination(
 )
 
 @Composable
-fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
+fun MomentumApp(
+    viewModel: PreferencesViewModel = hiltViewModel(),
+    showAlarmsRequests: Int = 0,
+) {
     val navController = rememberNavController()
     val preferencesState by viewModel.state.collectAsState()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -148,6 +156,12 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                 popUpTo(MomentumRoutes.Onboarding) { inclusive = true }
                 launchSingleTop = true
             }
+        }
+    }
+
+    LaunchedEffect(showAlarmsRequests, preferencesState.isLoading, preferencesState.preferences.onboardingComplete) {
+        if (showAlarmsRequests > 0 && !preferencesState.isLoading && preferencesState.preferences.onboardingComplete) {
+            navController.navigate(MomentumRoutes.Alarms) { launchSingleTop = true }
         }
     }
 
@@ -246,6 +260,7 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                     onBack = { navController.popBackStack() },
                     onOpenAccount = { navController.navigate(MomentumRoutes.Account) },
                     onOpenPasswords = { navController.navigate(MomentumRoutes.Vault) },
+                    onOpenAlarms = { navController.navigate(MomentumRoutes.Alarms) },
                     viewModel = viewModel,
                 )
             }
@@ -271,6 +286,22 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                 arguments = listOf(navArgument("entryId") { type = NavType.StringType }),
             ) {
                 VaultDetailScreen(onBack = { navController.popBackStack() })
+            }
+            composable(MomentumRoutes.Alarms) {
+                AlarmsScreen(
+                    onBack = { navController.popBackStack() },
+                    onCreate = { navController.navigate(MomentumRoutes.NewAlarm) },
+                    onEdit = { id -> navController.navigate("alarms/edit/$id") },
+                )
+            }
+            composable(MomentumRoutes.NewAlarm) {
+                AlarmEditorScreen(onClose = { navController.popBackStack() })
+            }
+            composable(
+                route = MomentumRoutes.EditAlarm,
+                arguments = listOf(navArgument("alarmId") { type = NavType.StringType }),
+            ) {
+                AlarmEditorScreen(onClose = { navController.popBackStack() })
             }
             composable(MomentumRoutes.Account) {
                 AccountScreen(onBack = { navController.popBackStack() })

@@ -16,6 +16,7 @@ import com.momentum.app.data.local.dao.HabitLogDao
 import com.momentum.app.data.local.dao.ReminderDao
 import com.momentum.app.data.local.dao.FinanceDao
 import com.momentum.app.data.local.dao.ActivityDao
+import com.momentum.app.data.local.dao.AlarmDao
 import com.momentum.app.data.local.dao.SyncIdentityDao
 import com.momentum.app.data.local.dao.SyncMetadataDao
 import com.momentum.app.data.local.dao.SyncOutboxDao
@@ -32,6 +33,7 @@ import com.momentum.app.data.local.entity.FinanceCategoryEntity
 import com.momentum.app.data.local.entity.FinanceTransactionEntity
 import com.momentum.app.data.local.entity.DailyActivityEntity
 import com.momentum.app.data.local.entity.ActivitySettingsEntity
+import com.momentum.app.data.local.entity.AlarmEntity
 import com.momentum.app.data.local.entity.HourlyActivityEntity
 import com.momentum.app.data.local.entity.SyncIdentityEntity
 import com.momentum.app.data.local.entity.SyncMetadataEntity
@@ -60,8 +62,9 @@ import java.util.Locale
         SyncIdentityEntity::class,
         SyncOutboxEntity::class,
         SyncMetadataEntity::class,
+        AlarmEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -77,6 +80,7 @@ abstract class MomentumDatabase : RoomDatabase() {
     abstract fun syncIdentityDao(): SyncIdentityDao
     abstract fun syncOutboxDao(): SyncOutboxDao
     abstract fun syncMetadataDao(): SyncMetadataDao
+    abstract fun alarmDao(): AlarmDao
 
     companion object {
         fun create(context: Context): MomentumDatabase =
@@ -84,6 +88,7 @@ abstract class MomentumDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_1_2)
                 .addMigrations(MIGRATION_2_3)
                 .addMigrations(MIGRATION_3_4)
+                .addMigrations(MIGRATION_4_5)
                 .addCallback(DevelopmentSeedCallback())
                 .build()
 
@@ -266,6 +271,30 @@ abstract class MomentumDatabase : RoomDatabase() {
                     """.trimIndent(),
                 )
                 db.execSQL("INSERT OR IGNORE INTO sync_metadata(id, cursor) VALUES (1, 0)")
+            }
+        }
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS alarms (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        hour INTEGER NOT NULL,
+                        minute INTEGER NOT NULL,
+                        label TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        enabled INTEGER NOT NULL,
+                        recurrence TEXT NOT NULL,
+                        endRule TEXT NOT NULL,
+                        sound TEXT NOT NULL,
+                        snoozeMinutes INTEGER NOT NULL,
+                        remindDayBefore INTEGER NOT NULL,
+                        startDateKey TEXT NOT NULL,
+                        createdAtEpochMillis INTEGER NOT NULL,
+                        snoozedUntilEpochMillis INTEGER
+                    )
+                    """.trimIndent(),
+                )
             }
         }
     }

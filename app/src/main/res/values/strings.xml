@@ -3,4 +3,13 @@
     <string name="reminder_channel_name">Habit reminders</string>
     <string name="reminder_channel_description">Scheduled reminders for your habits.</string>
     <string name="reminder_notification_text">A little progress adds up. Time to check in.</string>
+    <string name="alarm_channel_name">Ringing alarms</string>
+    <string name="alarm_channel_description">Shows your scheduled alarms full screen when they ring.</string>
+    <string name="alarm_reminder_channel_name">Alarm reminders</string>
+    <string name="alarm_reminder_channel_description">A heads-up the day before an alarm rings.</string>
+    <string name="alarm_default_label">Alarm</string>
+    <string name="alarm_dismiss">Dismiss</string>
+    <string name="alarm_snooze_minutes">Snooze %1$d min</string>
+    <string name="alarm_day_before_title">Tomorrow: %1$s at %2$s</string>
+    <string name="alarm_day_before_text">Your alarm rings tomorrow.</string>
 </resources>

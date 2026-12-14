@@ -12,6 +12,11 @@ import com.momentum.app.data.local.dao.HabitLogDao
 import com.momentum.app.data.local.dao.ReminderDao
 import com.momentum.app.data.local.dao.FinanceDao
 import com.momentum.app.data.local.dao.ActivityDao
+import com.momentum.app.data.local.dao.AlarmDao
+import com.momentum.app.data.repository.AlarmRepositoryImpl
+import com.momentum.app.core.alarm.AndroidAlarmScheduler
+import com.momentum.app.domain.repository.AlarmRepository
+import com.momentum.app.domain.repository.AlarmScheduler
 import com.momentum.app.data.local.dao.SyncIdentityDao
 import com.momentum.app.data.local.dao.SyncMetadataDao
 import com.momentum.app.data.local.dao.SyncOutboxDao
@@ -85,6 +90,9 @@ object DatabaseProviders {
     fun provideSyncOutboxDao(database: MomentumDatabase): SyncOutboxDao = database.syncOutboxDao()
 
     @Provides
+    fun provideAlarmDao(database: MomentumDatabase): AlarmDao = database.alarmDao()
+
+    @Provides
     fun provideSyncMetadataDao(database: MomentumDatabase): SyncMetadataDao = database.syncMetadataDao()
 }
 
@@ -108,6 +116,12 @@ abstract class RepositoryBindings {
 
     @Binds
     abstract fun bindReminderScheduler(implementation: ReminderAlarmScheduler): ReminderScheduler
+
+    @Binds
+    abstract fun bindAlarmRepository(implementation: AlarmRepositoryImpl): AlarmRepository
+
+    @Binds
+    abstract fun bindAlarmScheduler(implementation: AndroidAlarmScheduler): AlarmScheduler
 
     @Binds
     abstract fun bindDailyJournalRepository(implementation: DailyJournalRepositoryImpl): DailyJournalRepository

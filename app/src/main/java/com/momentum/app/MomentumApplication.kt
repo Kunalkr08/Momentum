@@ -5,7 +5,9 @@ import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.momentum.app.core.alarm.AlarmNotifications
 import com.momentum.app.core.notification.ReminderAlarmScheduler
+import com.momentum.app.domain.repository.AlarmScheduler
 import com.momentum.app.core.notification.ReminderNotifications
 import com.momentum.app.data.activity.ActivitySyncScheduler
 import com.momentum.app.data.sync.SyncScheduler
@@ -28,6 +30,7 @@ class MomentumApplication : Application(), Configuration.Provider {
     @Inject lateinit var accountRepository: AccountRepository
     @Inject lateinit var syncScheduler: SyncScheduler
     @Inject lateinit var vaultSyncScheduler: VaultSyncScheduler
+    @Inject lateinit var alarmScheduler: AlarmScheduler
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -37,6 +40,7 @@ class MomentumApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         ReminderNotifications.createChannel(this)
+        AlarmNotifications.createChannels(this)
         syncScheduler.ensurePeriodicSync()
         vaultSyncScheduler.ensurePeriodic()
         vaultSyncScheduler.enqueueNow()
@@ -51,6 +55,11 @@ class MomentumApplication : Application(), Configuration.Provider {
                 reminderScheduler.rescheduleEnabledReminders()
             } catch (exception: Exception) {
                 Log.e("MomentumReminder", "Could not restore reminders at startup.", exception)
+            }
+            try {
+                alarmScheduler.rescheduleAll()
+            } catch (exception: Exception) {
+                Log.e("MomentumAlarm", "Could not restore scheduled alarms at startup.", exception)
             }
             try {
                 activitySyncScheduler.setEnabled(activityRepository.getSettings().automaticSyncEnabled)

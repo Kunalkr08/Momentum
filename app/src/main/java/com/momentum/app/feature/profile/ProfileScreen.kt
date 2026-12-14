@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Lock
@@ -55,6 +56,7 @@ fun ProfileScreen(
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenPasswords: () -> Unit = {},
+    onOpenAlarms: () -> Unit,
     viewModel: PreferencesViewModel = hiltViewModel(),
     accountViewModel: AccountViewModel = hiltViewModel(),
 ) {
@@ -129,6 +131,16 @@ fun ProfileScreen(
             selected = preferences.themeMode,
             onSelect = viewModel::updateThemeMode,
         )
+
+        SectionHeader(title = "Reminders")
+        MomentumSurface(modifier = Modifier.fillMaxWidth(), onClick = onOpenAlarms) {
+            MomentumListRow(
+                title = "Scheduled alarms",
+                subtitle = "Monthly, weekly and one-off alarms with notes",
+                leading = { MomentumIcon(Icons.Outlined.Alarm, MaterialTheme.colorScheme.primary) },
+                showChevron = true,
+            )
+        }
 
         if (account != null) {
             Button(
