@@ -3,4 +3,24 @@
     <string name="reminder_channel_name">Habit reminders</string>
     <string name="reminder_channel_description">Scheduled reminders for your habits.</string>
     <string name="reminder_notification_text">A little progress adds up. Time to check in.</string>
+    <string name="alarm_channel_name">Ringing alarms</string>
+    <string name="alarm_channel_description">Shows your scheduled alarms full screen when they ring.</string>
+    <string name="alarm_reminder_channel_name">Alarm reminders</string>
+    <string name="alarm_reminder_channel_description">A heads-up the day before an alarm rings.</string>
+    <string name="alarm_default_label">Alarm</string>
+    <string name="alarm_dismiss">Dismiss</string>
+    <string name="alarm_snooze_minutes">Snooze %1$d min</string>
+    <string name="alarm_day_before_title">Tomorrow: %1$s at %2$s</string>
+    <string name="alarm_day_before_text">Your alarm rings tomorrow.</string>
+    <string name="alarm_status_channel_name">Snoozed and missed alarms</string>
+    <string name="alarm_status_channel_description">Shows a snoozed alarm until it rings again, and alarms nobody answered.</string>
+    <string name="alarm_snoozed_title">Snoozed: %1$s</string>
+    <string name="alarm_snoozed_text">Rings again at %1$s</string>
+    <string name="alarm_no_snoozes_left">No snoozes left</string>
+    <plurals name="alarm_snoozes_left">
+        <item quantity="one">%d snooze left</item>
+        <item quantity="other">%d snoozes left</item>
+    </plurals>
+    <string name="alarm_missed_title">Missed alarm: %1$s</string>
+    <string name="alarm_missed_text">Rang at %1$s. Nobody answered, so it stopped.</string>
 </resources>
