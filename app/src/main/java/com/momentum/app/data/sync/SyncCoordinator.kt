@@ -249,7 +249,7 @@ class SyncCoordinator @Inject constructor(
             mark(TYPE_FINANCE_CATEGORY, row.id)
             queueIfChanged(TYPE_FINANCE_CATEGORY, row.id, financeCategoryPayload(row))
         }
-        financeDao.getAllTransactions().forEach { row ->
+        financeDao.getManualTransactions().forEach { row ->
             mark(TYPE_TRANSACTION, row.id)
             queueIfChanged(TYPE_TRANSACTION, row.id, transactionPayload(row))
         }
@@ -487,8 +487,11 @@ class SyncCoordinator @Inject constructor(
             TYPE_TRANSACTION -> {
                 val categoryId = payload.string("categoryId")?.let { localKeyForRemote(TYPE_FINANCE_CATEGORY, it) }
                     ?.takeIf { financeDao.getAllCategories().any { category -> category.id == it } }
+                val existing = financeDao.getTransaction(localKey)
                 financeDao.upsertTransaction(
                     FinanceTransactionEntity(
+                        // The hide flag is a local view choice; keep it when the server sends a change.
+                        hiddenFromTotals = existing?.hiddenFromTotals ?: false,
                         id = localKey,
                         amountMinor = payload.long("amountMinor"),
                         type = enumValue(payload.requiredString("type"), FinanceTransactionType.EXPENSE),

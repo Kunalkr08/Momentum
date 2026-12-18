@@ -71,7 +71,7 @@ class FinanceRepositoryInstrumentedTest {
 
         assertEquals(
             transaction.copy(merchant = "Third Wave Coffee"),
-            repository.observeTransactions(now - 1, now + 1, search = "coffee").first().single(),
+            repository.observeTransactions(now - 1, now + 1).first().single(),
         )
         assertEquals(500_000L, repository.observeBudgets("2026-12").first().single().limitMinor)
 

@@ -7,7 +7,9 @@ import com.momentum.app.data.sync.SyncScheduler
 import com.momentum.app.domain.model.FinanceBudget
 import com.momentum.app.domain.model.FinanceCategory
 import com.momentum.app.domain.model.FinanceTransaction
+import com.momentum.app.domain.model.FinanceTransactionSource
 import com.momentum.app.domain.model.FinanceTransactionType
+import com.momentum.app.domain.model.SmsAccount
 import com.momentum.app.domain.repository.FinanceRepository
 import java.time.YearMonth
 import javax.inject.Inject
@@ -21,22 +23,15 @@ class FinanceRepositoryImpl @Inject constructor(
     override fun observeCategories(): Flow<List<FinanceCategory>> =
         dao.observeCategories().map { rows -> rows.map { it.toDomain() } }
 
-    override fun observeTransactions(
-        fromEpochMillis: Long,
-        toEpochMillis: Long,
-        search: String,
-        type: FinanceTransactionType?,
-        categoryId: String?,
-    ): Flow<List<FinanceTransaction>> {
+    override fun observeTransactions(fromEpochMillis: Long, toEpochMillis: Long): Flow<List<FinanceTransaction>> {
         require(fromEpochMillis < toEpochMillis) { "The end of the range must be after its start." }
-        return dao.observeTransactions(
-            fromEpochMillis = fromEpochMillis,
-            toEpochMillis = toEpochMillis,
-            search = search.trim(),
-            type = type?.name,
-            categoryId = categoryId,
-        ).map { rows -> rows.map { it.toDomain() } }
+        return dao.observeTransactions(fromEpochMillis, toEpochMillis).map { rows -> rows.map { it.toDomain() } }
     }
+
+    override fun observeLatestSmsAccount(): Flow<SmsAccount?> =
+        dao.observeLatestSmsAccount().map { row ->
+            row?.bankName?.let { bank -> SmsAccount(bankName = bank, accountLast4 = row.accountLast4) }
+        }
 
     override fun observeTransaction(id: String): Flow<FinanceTransaction?> =
         dao.observeTransaction(id).map { it?.toDomain() }
@@ -59,13 +54,60 @@ class FinanceRepositoryImpl @Inject constructor(
                 "Choose a category for this transaction type."
             }
         }
-        dao.upsertTransaction(transaction.copy(merchant = transaction.merchant.trim()).toEntity())
-        syncScheduler.enqueueNow()
+        val existing = dao.getTransaction(transaction.id)?.toDomain()
+        // The editor only knows the hand-entered fields; keep the SMS and user fields it does not show.
+        val merged = existing?.let {
+            transaction.copy(
+                source = it.source,
+                dedupeKey = it.dedupeKey,
+                customTitle = it.customTitle,
+                hiddenFromTotals = it.hiddenFromTotals,
+                bankName = it.bankName,
+                accountLast4 = it.accountLast4,
+                counterparty = it.counterparty,
+                referenceNumber = it.referenceNumber,
+                rawSms = it.rawSms,
+                smsSender = it.smsSender,
+            )
+        } ?: transaction
+        dao.upsertTransaction(merged.copy(merchant = merged.merchant.trim()).toEntity())
+        if (merged.source == FinanceTransactionSource.MANUAL) syncScheduler.enqueueNow()
     }
 
     override suspend fun deleteTransaction(id: String) {
+        val wasManual = dao.getTransaction(id)?.source == FinanceTransactionSource.MANUAL
         dao.deleteTransaction(id)
-        syncScheduler.enqueueNow()
+        if (wasManual) syncScheduler.enqueueNow()
+    }
+
+    override suspend fun addSmsTransaction(transaction: FinanceTransaction): Boolean {
+        require(transaction.source == FinanceTransactionSource.SMS) { "Only SMS payments are added this way." }
+        requireNotNull(transaction.dedupeKey) { "An SMS payment needs a dedupe key." }
+        require(transaction.amountMinor > 0) { "Transaction amount must be greater than zero." }
+        return dao.insertTransactionIfNew(transaction.toEntity()) != -1L
+    }
+
+    override suspend fun renameTransaction(id: String, title: String) {
+        val existing = requireNotNull(dao.getTransaction(id)) { "This payment is no longer available." }
+        val trimmed = title.trim()
+        if (existing.source == FinanceTransactionSource.SMS) {
+            dao.updateCustomTitle(id, trimmed.takeIf { it.isNotEmpty() && it != existing.merchant })
+        } else {
+            require(trimmed.isNotEmpty()) { "Add a name for this payment." }
+            dao.updateMerchant(id, trimmed)
+            syncScheduler.enqueueNow()
+        }
+    }
+
+    override suspend fun updateDescription(id: String, description: String) {
+        val existing = dao.getTransaction(id) ?: return
+        if (existing.note == description) return
+        dao.updateNote(id, description)
+        if (existing.source == FinanceTransactionSource.MANUAL) syncScheduler.enqueueNow()
+    }
+
+    override suspend fun setHiddenFromTotals(id: String, hidden: Boolean) {
+        dao.updateHiddenFromTotals(id, hidden)
     }
 
     override suspend fun saveCategory(category: FinanceCategory) {

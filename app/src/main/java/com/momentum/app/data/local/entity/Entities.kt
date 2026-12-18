@@ -1,5 +1,6 @@
 package com.momentum.app.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -9,6 +10,7 @@ import com.momentum.app.domain.model.HabitFrequency
 import com.momentum.app.domain.model.HabitLogStatus
 import com.momentum.app.domain.model.HabitStatus
 import com.momentum.app.domain.model.HabitTrackingType
+import com.momentum.app.domain.model.FinanceTransactionSource
 import com.momentum.app.domain.model.FinanceTransactionType
 import com.momentum.app.domain.model.ActivityDataSource
 import com.momentum.app.domain.model.PreferredActivitySource
@@ -256,6 +258,7 @@ data class FinanceCategoryEntity(
         Index("dateTimeEpochMillis"),
         Index("categoryId"),
         Index(value = ["type", "dateTimeEpochMillis"]),
+        Index(value = ["dedupeKey"], unique = true),
     ],
 )
 data class FinanceTransactionEntity(
@@ -269,6 +272,19 @@ data class FinanceTransactionEntity(
     val paymentMethod: String,
     val isRecurring: Boolean,
     val note: String,
+    @ColumnInfo(defaultValue = "MANUAL")
+    val source: FinanceTransactionSource = FinanceTransactionSource.MANUAL,
+    /** Bank reference or SMS hash; unique so a bank message is only ever imported once. */
+    val dedupeKey: String? = null,
+    val customTitle: String? = null,
+    @ColumnInfo(defaultValue = "0")
+    val hiddenFromTotals: Boolean = false,
+    val bankName: String? = null,
+    val accountLast4: String? = null,
+    val counterparty: String? = null,
+    val referenceNumber: String? = null,
+    val rawSms: String? = null,
+    val smsSender: String? = null,
 )
 
 @Entity(

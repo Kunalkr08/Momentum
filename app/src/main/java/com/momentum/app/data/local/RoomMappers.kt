@@ -224,6 +224,16 @@ fun FinanceTransactionEntity.toDomain() = FinanceTransaction(
     paymentMethod = paymentMethod,
     isRecurring = isRecurring,
     note = note,
+    source = source,
+    customTitle = customTitle,
+    hiddenFromTotals = hiddenFromTotals,
+    bankName = bankName,
+    accountLast4 = accountLast4,
+    counterparty = counterparty,
+    referenceNumber = referenceNumber,
+    rawSms = rawSms,
+    smsSender = smsSender,
+    dedupeKey = dedupeKey,
 )
 
 fun FinanceTransaction.toEntity() = FinanceTransactionEntity(
@@ -236,6 +246,16 @@ fun FinanceTransaction.toEntity() = FinanceTransactionEntity(
     paymentMethod = paymentMethod,
     isRecurring = isRecurring,
     note = note,
+    source = source,
+    dedupeKey = dedupeKey,
+    customTitle = customTitle,
+    hiddenFromTotals = hiddenFromTotals,
+    bankName = bankName,
+    accountLast4 = accountLast4,
+    counterparty = counterparty,
+    referenceNumber = referenceNumber,
+    rawSms = rawSms,
+    smsSender = smsSender,
 )
 
 fun FinanceBudgetEntity.toDomain() = FinanceBudget(

@@ -64,7 +64,7 @@ import java.util.Locale
         SyncMetadataEntity::class,
         AlarmEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -90,6 +90,7 @@ abstract class MomentumDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_3_4)
                 .addMigrations(MIGRATION_4_5)
                 .addMigrations(MIGRATION_5_6)
+                .addMigrations(MIGRATION_6_7)
                 .addCallback(DevelopmentSeedCallback())
                 .build()
 
@@ -301,6 +302,29 @@ abstract class MomentumDatabase : RoomDatabase() {
         internal val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE alarms ADD COLUMN snoozeCount INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
+         * Bank SMS tracking: adds the SMS and user-edit columns to finance_transactions.
+         * Every existing row is kept and marked MANUAL; nothing is dropped.
+         */
+        internal val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN source TEXT NOT NULL DEFAULT 'MANUAL'")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN dedupeKey TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN customTitle TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN hiddenFromTotals INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN bankName TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN accountLast4 TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN counterparty TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN referenceNumber TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN rawSms TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN smsSender TEXT")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_finance_transactions_dedupeKey " +
+                        "ON finance_transactions(dedupeKey)",
+                )
             }
         }
     }

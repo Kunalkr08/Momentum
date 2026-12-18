@@ -238,19 +238,23 @@ interface FinanceDao {
         SELECT * FROM finance_transactions
         WHERE dateTimeEpochMillis >= :fromEpochMillis
           AND dateTimeEpochMillis < :toEpochMillis
-          AND (:search = '' OR merchant LIKE '%' || :search || '%' OR note LIKE '%' || :search || '%')
-          AND (:type IS NULL OR type = :type)
-          AND (:categoryId IS NULL OR categoryId = :categoryId)
         ORDER BY dateTimeEpochMillis DESC
         """,
     )
     fun observeTransactions(
         fromEpochMillis: Long,
         toEpochMillis: Long,
-        search: String,
-        type: String?,
-        categoryId: String?,
     ): Flow<List<FinanceTransactionEntity>>
+
+    /** The bank and account of the newest SMS payment, for the "Synced from SMS" line. */
+    @Query(
+        """
+        SELECT bankName, accountLast4 FROM finance_transactions
+        WHERE source = 'SMS' AND bankName IS NOT NULL
+        ORDER BY dateTimeEpochMillis DESC LIMIT 1
+        """,
+    )
+    fun observeLatestSmsAccount(): Flow<SmsAccountRow?>
 
     @Query("SELECT * FROM finance_transactions WHERE id = :id LIMIT 1")
     fun observeTransaction(id: String): Flow<FinanceTransactionEntity?>
@@ -258,8 +262,28 @@ interface FinanceDao {
     @Query("SELECT * FROM finance_transactions WHERE id = :id LIMIT 1")
     suspend fun getTransaction(id: String): FinanceTransactionEntity?
 
-    @Query("SELECT * FROM finance_transactions ORDER BY dateTimeEpochMillis DESC")
-    suspend fun getAllTransactions(): List<FinanceTransactionEntity>
+    /** Hand-entered transactions only: SMS payments stay on the phone and are never synced. */
+    @Query("SELECT * FROM finance_transactions WHERE source = 'MANUAL' ORDER BY dateTimeEpochMillis DESC")
+    suspend fun getManualTransactions(): List<FinanceTransactionEntity>
+
+    /**
+     * Adds an SMS payment unless one with the same dedupe key is already stored.
+     * Returns -1 when it was a duplicate, so re-imports never touch the user's rename, note or hide flag.
+     */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTransactionIfNew(transaction: FinanceTransactionEntity): Long
+
+    @Query("UPDATE finance_transactions SET customTitle = :title WHERE id = :id")
+    suspend fun updateCustomTitle(id: String, title: String?)
+
+    @Query("UPDATE finance_transactions SET merchant = :merchant WHERE id = :id")
+    suspend fun updateMerchant(id: String, merchant: String)
+
+    @Query("UPDATE finance_transactions SET note = :note WHERE id = :id")
+    suspend fun updateNote(id: String, note: String)
+
+    @Query("UPDATE finance_transactions SET hiddenFromTotals = :hidden WHERE id = :id")
+    suspend fun updateHiddenFromTotals(id: String, hidden: Boolean)
 
     @Query("SELECT * FROM finance_budgets WHERE monthKey = :monthKey ORDER BY categoryId")
     fun observeBudgets(monthKey: String): Flow<List<FinanceBudgetEntity>>
@@ -285,3 +309,8 @@ interface FinanceDao {
     @Query("DELETE FROM finance_budgets WHERE id = :id")
     suspend fun deleteBudget(id: String)
 }
+
+data class SmsAccountRow(
+    val bankName: String?,
+    val accountLast4: String?,
+)
