@@ -18,6 +18,10 @@
     <!-- Bank SMS tracking: read bank transaction messages; they never leave the phone. -->
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- Tablets without a SIM can still add payments by hand. -->
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <queries>
         <package android:name="com.google.android.apps.healthdata" />

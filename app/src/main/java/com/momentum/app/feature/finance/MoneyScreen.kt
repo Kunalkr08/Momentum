@@ -334,17 +334,17 @@ private fun DayByDayCard(state: MoneyState, onSelect: (LocalDate) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LegendDot(MaterialTheme.colorScheme.primary, Modifier.size(6.dp), "Money came in")
-                LegendDot(heatColor(SpendLevel.HIGH), Modifier.width(12.dp).height(8.dp), "Heavier spending")
+                LegendDot(MaterialTheme.colorScheme.primary, "Money came in", Modifier.size(6.dp))
+                LegendDot(heatColor(SpendLevel.HIGH), "Heavier spending", Modifier.width(12.dp).height(8.dp))
             }
         }
     }
 }
 
 @Composable
-private fun LegendDot(color: Color, shape: Modifier, label: String) {
+private fun LegendDot(color: Color, label: String, swatchModifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(shape.clip(RoundedCornerShape(3.dp)).background(color))
+        Box(swatchModifier.clip(RoundedCornerShape(3.dp)).background(color))
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
