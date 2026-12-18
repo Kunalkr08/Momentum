@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.momentum.app.data.local.MomentumDatabase
+import com.momentum.app.data.sync.SyncScheduler
 import com.momentum.app.domain.model.Category
 import com.momentum.app.domain.model.Habit
 import com.momentum.app.domain.model.HabitTrackingType
@@ -28,8 +29,8 @@ class HabitRepositoryInstrumentedTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, MomentumDatabase::class.java).build()
-        habitRepository = HabitRepositoryImpl(database.habitDao())
-        logRepository = HabitLogRepositoryImpl(database, database.habitDao(), database.habitLogDao())
+        habitRepository = HabitRepositoryImpl(database.habitDao(), SyncScheduler(context))
+        logRepository = HabitLogRepositoryImpl(database, database.habitDao(), database.habitLogDao(), SyncScheduler(context))
     }
 
     @After

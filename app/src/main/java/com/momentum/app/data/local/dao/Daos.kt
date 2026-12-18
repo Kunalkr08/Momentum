@@ -262,9 +262,11 @@ interface FinanceDao {
     @Query("SELECT * FROM finance_transactions WHERE id = :id LIMIT 1")
     suspend fun getTransaction(id: String): FinanceTransactionEntity?
 
-    /** Hand-entered transactions only: SMS payments stay on the phone and are never synced. */
-    @Query("SELECT * FROM finance_transactions WHERE source = 'MANUAL' ORDER BY dateTimeEpochMillis DESC")
-    suspend fun getManualTransactions(): List<FinanceTransactionEntity>
+    @Query("SELECT * FROM finance_transactions ORDER BY dateTimeEpochMillis DESC")
+    suspend fun getAllTransactions(): List<FinanceTransactionEntity>
+
+    @Query("SELECT * FROM finance_transactions WHERE dedupeKey = :dedupeKey LIMIT 1")
+    suspend fun getTransactionByDedupeKey(dedupeKey: String): FinanceTransactionEntity?
 
     /**
      * Adds an SMS payment unless one with the same dedupe key is already stored.

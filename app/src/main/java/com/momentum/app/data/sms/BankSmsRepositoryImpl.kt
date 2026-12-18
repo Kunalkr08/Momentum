@@ -81,7 +81,12 @@ class BankSmsRepositoryImpl @Inject constructor(
         val settings = observeSettings().first()
         if (!settings.trackingEnabled || !inbox.hasPermission()) return@withContext 0
         var added = 0
-        inbox.readSince(since(days)).forEach { sms ->
+        // After the first import read only what arrived since the last one (with a little overlap),
+        // so a payment the user deleted is not brought back from an old message.
+        val from = settings.lastImportEpochMillis
+            ?.let { maxOf(since(days), it - IMPORT_OVERLAP_MILLIS) }
+            ?: since(days)
+        inbox.readSince(from).forEach { sms ->
             if (store(sms.sender, sms.body, sms.receivedAtEpochMillis, settings.disabledBankCodes)) added++
         }
         dataStore.edit { preferences -> preferences[LastImport] = clock.millis() }
@@ -109,6 +114,7 @@ class BankSmsRepositoryImpl @Inject constructor(
 
     private companion object {
         const val TAG = "MomentumSms"
+        const val IMPORT_OVERLAP_MILLIS = 10 * 60 * 1000L
         val TrackingEnabled = booleanPreferencesKey("bank_sms_tracking_enabled")
         val SetupSeen = booleanPreferencesKey("bank_sms_setup_seen")
         val DisabledCodes = stringSetPreferencesKey("bank_sms_disabled_codes")

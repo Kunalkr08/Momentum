@@ -129,4 +129,13 @@ class BankOfIndiaSmsTest {
         assertNull(parse("VM-BOIIND", "OTP for your BOI txn of Rs.500.00 is 482913. Do not share it with anyone."))
         assertNull(parse("VM-BOIIND", "Avl Bal in your A/c XX1234 is Rs.25,430.50 as on 17-12-26 -Bank of India"))
     }
+
+    @Test
+    fun theSameSmsGetsTheSameIdOnEveryPhone() {
+        val body = "Rs.250.00 debited A/cXX1234 and credited to ZOMATO via UPI Ref No 434987612060 on 17Dec26. -Bank of India"
+        val onePhone = parse("VM-BOIUPI-S", body)!!.toTransaction()
+        val otherPhone = parse("JD-BOIUPI-T", body, received = at("2026-12-17", "13:44"))!!.toTransaction()
+        assertEquals(onePhone.dedupeKey, otherPhone.dedupeKey)
+        assertEquals(onePhone.id, otherPhone.id)
+    }
 }

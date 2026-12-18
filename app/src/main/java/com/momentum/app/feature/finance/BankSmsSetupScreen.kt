@@ -110,7 +110,11 @@ fun BankSmsSetupScreen(
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     Promise(Icons.Outlined.Check, "Only bank messages", "Personal chats and OTPs are skipped.")
                     MomentumRowDivider(startInset = 44.dp)
-                    Promise(Icons.Outlined.Lock, "Stays on your phone", "Bank messages and SMS payments are never uploaded or synced.")
+                    Promise(
+                        Icons.Outlined.Lock,
+                        "Only payment details are synced",
+                        "Amount, payee, bank and reference sync to your Momentum account. The message text stays on your phone.",
+                    )
                     MomentumRowDivider(startInset = 44.dp)
                     Promise(Icons.Outlined.History, "Last 90 days imported", "So this month isn't empty on day one.")
                 }

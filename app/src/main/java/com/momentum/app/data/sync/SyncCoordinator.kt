@@ -41,6 +41,7 @@ import com.momentum.app.data.remote.SyncRemoteChange
 import com.momentum.app.data.remote.SyncRequest
 import com.momentum.app.data.remote.SyncResponse
 import com.momentum.app.data.remote.SyncUploadResult
+import com.momentum.app.domain.model.FinanceTransactionSource
 import com.momentum.app.domain.model.FinanceTransactionType
 import com.momentum.app.domain.model.GoalStatus
 import com.momentum.app.domain.model.HabitFrequency
@@ -249,7 +250,7 @@ class SyncCoordinator @Inject constructor(
             mark(TYPE_FINANCE_CATEGORY, row.id)
             queueIfChanged(TYPE_FINANCE_CATEGORY, row.id, financeCategoryPayload(row))
         }
-        financeDao.getManualTransactions().forEach { row ->
+        financeDao.getAllTransactions().forEach { row ->
             mark(TYPE_TRANSACTION, row.id)
             queueIfChanged(TYPE_TRANSACTION, row.id, transactionPayload(row))
         }
@@ -331,7 +332,15 @@ class SyncCoordinator @Inject constructor(
         val type = change.entityType
         val identity = identityDao.getByRemoteId(type, change.entityId)
             ?: identityForRemote(type, change)
-        val pending = outboxDao.getForEntity(type, identity.localKey).isNotEmpty()
+        var pending = outboxDao.getForEntity(type, identity.localKey).isNotEmpty()
+        if (pending && type == TYPE_TRANSACTION && identity.serverVersion == null &&
+            financeDao.getTransaction(identity.localKey)?.source == FinanceTransactionSource.SMS
+        ) {
+            // Another phone uploaded (or deleted) the same bank SMS first. Its id is ours too (both
+            // come from the dedupe key), so drop our never-sent create and take the server's record.
+            outboxDao.deleteForEntity(type, identity.localKey)
+            pending = false
+        }
         if (pending) {
             identityDao.upsert(identity.copy(serverVersion = change.version))
             return false
@@ -488,10 +497,27 @@ class SyncCoordinator @Inject constructor(
                 val categoryId = payload.string("categoryId")?.let { localKeyForRemote(TYPE_FINANCE_CATEGORY, it) }
                     ?.takeIf { financeDao.getAllCategories().any { category -> category.id == it } }
                 val existing = financeDao.getTransaction(localKey)
+                val source = enumValue(payload.string("source") ?: "MANUAL", FinanceTransactionSource.MANUAL)
+                val dedupeKey = payload.string("smsDedupeKey")?.takeIf { source == FinanceTransactionSource.SMS }
+                if (dedupeKey != null) {
+                    // This phone read the same SMS under another id (an older build): the server's copy wins.
+                    financeDao.getTransactionByDedupeKey(dedupeKey)
+                        ?.takeIf { it.id != localKey }
+                        ?.let { financeDao.deleteTransaction(it.id) }
+                }
                 financeDao.upsertTransaction(
                     FinanceTransactionEntity(
-                        // The hide flag is a local view choice; keep it when the server sends a change.
-                        hiddenFromTotals = existing?.hiddenFromTotals ?: false,
+                        hiddenFromTotals = payload.bool("hiddenFromTotals"),
+                        source = source,
+                        dedupeKey = dedupeKey,
+                        customTitle = payload.string("customTitle"),
+                        bankName = payload.string("bankName"),
+                        accountLast4 = payload.string("accountLast4"),
+                        counterparty = payload.string("counterparty"),
+                        referenceNumber = payload.string("referenceNumber"),
+                        smsSender = payload.string("smsSender"),
+                        // The message text never leaves the phone that read it; keep it if this phone has it.
+                        rawSms = existing?.rawSms?.takeIf { existing.dedupeKey == dedupeKey },
                         id = localKey,
                         amountMinor = payload.long("amountMinor"),
                         type = enumValue(payload.requiredString("type"), FinanceTransactionType.EXPENSE),
@@ -703,6 +729,19 @@ class SyncCoordinator @Inject constructor(
         addProperty("paymentMethod", row.paymentMethod)
         addProperty("isRecurring", row.isRecurring)
         addProperty("note", row.note)
+        // Payments read from bank SMS carry their parsed details and the user's edits.
+        // The message text itself (rawSms) is never uploaded.
+        addProperty("source", row.source.name)
+        addProperty("hiddenFromTotals", row.hiddenFromTotals)
+        row.customTitle?.let { addProperty("customTitle", it) }
+        if (row.source == FinanceTransactionSource.SMS) {
+            row.dedupeKey?.let { addProperty("smsDedupeKey", it) }
+            row.bankName?.let { addProperty("bankName", it) }
+            row.accountLast4?.let { addProperty("accountLast4", it) }
+            row.counterparty?.let { addProperty("counterparty", it) }
+            row.referenceNumber?.let { addProperty("referenceNumber", it) }
+            row.smsSender?.let { addProperty("smsSender", it) }
+        }
     }
 
     private suspend fun budgetPayload(row: FinanceBudgetEntity) = jsonObject {

@@ -32,7 +32,11 @@ data class ParsedBankSms(
     val sender: String,
     val body: String,
 ) {
-    fun toTransaction(id: String = UUID.randomUUID().toString()): FinanceTransaction =
+    /**
+     * The id comes from the dedupe key, so every phone that reads this SMS gives the payment the
+     * same id and sync treats them as one record instead of two.
+     */
+    fun toTransaction(id: String = idForDedupeKey(dedupeKey)): FinanceTransaction =
         FinanceTransaction(
             id = id,
             amountMinor = amountMinor,
@@ -52,6 +56,11 @@ data class ParsedBankSms(
             smsSender = sender,
             dedupeKey = dedupeKey,
         )
+
+    companion object {
+        fun idForDedupeKey(dedupeKey: String): String =
+            UUID.nameUUIDFromBytes("momentum:sms:$dedupeKey".toByteArray(Charsets.UTF_8)).toString()
+    }
 }
 
 /**

@@ -71,20 +71,21 @@ class FinanceRepositoryImpl @Inject constructor(
             )
         } ?: transaction
         dao.upsertTransaction(merged.copy(merchant = merged.merchant.trim()).toEntity())
-        if (merged.source == FinanceTransactionSource.MANUAL) syncScheduler.enqueueNow()
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun deleteTransaction(id: String) {
-        val wasManual = dao.getTransaction(id)?.source == FinanceTransactionSource.MANUAL
         dao.deleteTransaction(id)
-        if (wasManual) syncScheduler.enqueueNow()
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun addSmsTransaction(transaction: FinanceTransaction): Boolean {
         require(transaction.source == FinanceTransactionSource.SMS) { "Only SMS payments are added this way." }
         requireNotNull(transaction.dedupeKey) { "An SMS payment needs a dedupe key." }
         require(transaction.amountMinor > 0) { "Transaction amount must be greater than zero." }
-        return dao.insertTransactionIfNew(transaction.toEntity()) != -1L
+        val inserted = dao.insertTransactionIfNew(transaction.toEntity()) != -1L
+        if (inserted) syncScheduler.enqueueNow()
+        return inserted
     }
 
     override suspend fun renameTransaction(id: String, title: String) {
@@ -95,19 +96,20 @@ class FinanceRepositoryImpl @Inject constructor(
         } else {
             require(trimmed.isNotEmpty()) { "Add a name for this payment." }
             dao.updateMerchant(id, trimmed)
-            syncScheduler.enqueueNow()
         }
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun updateDescription(id: String, description: String) {
         val existing = dao.getTransaction(id) ?: return
         if (existing.note == description) return
         dao.updateNote(id, description)
-        if (existing.source == FinanceTransactionSource.MANUAL) syncScheduler.enqueueNow()
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun setHiddenFromTotals(id: String, hidden: Boolean) {
         dao.updateHiddenFromTotals(id, hidden)
+        syncScheduler.enqueueNow()
     }
 
     override suspend fun saveCategory(category: FinanceCategory) {
