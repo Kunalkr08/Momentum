@@ -29,7 +29,7 @@ object BankSenders {
         listOf("BOBTXN", "BOBSMS").forEach { put(it, "Bank of Baroda") }
         put("CANBNK", "Canara Bank")
         put("UNIONB", "Union Bank")
-        put("BOIIND", "Bank of India")
+        listOf("BOIIND", "BOISMS", "BOIUPI", "BOIATM", "BOIBNK").forEach { put(it, "Bank of India") }
         put("FEDBNK", "Federal Bank")
         put("AUBANK", "AU Bank")
         put("IDBIBK", "IDBI Bank")

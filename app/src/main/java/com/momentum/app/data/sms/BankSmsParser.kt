@@ -59,7 +59,8 @@ data class ParsedBankSms(
  *
  * The message must come from a known bank sender ([BankSenders]); then generic rules pull out
  * the amount, debit or credit, account, payee, reference and date. A few bank-specific shapes
- * (Axis `UPI/P2A/<ref>/<name>`, ICICI `; NAME credited`, SBI `trf to NAME`) are handled first.
+ * (Axis `UPI/P2A/<ref>/<name>`, ICICI `; NAME credited`, SBI `trf to NAME`,
+ * Bank of India `credited to NAME via UPI`) are handled first.
  * OTPs, payment requests, failed or declined payments, reminders of future debits and
  * balance-only alerts are skipped.
  */
@@ -95,7 +96,7 @@ object BankSmsParser {
 
     private val referencePatterns = listOf(
         Regex("""(?i)\bUPI/[A-Z0-9]+/(\d{9,})"""),
-        Regex("""(?i)\b(?:upi\s*ref(?:\s*no)?|imps\s*ref(?:\s*no)?|ref(?:erence)?\s*(?:no|number|#)?|refno|utr(?:\s*no)?|rrn|txn\s*id|transaction\s*id)\s*[:.\-]?\s*(\d{6,})"""),
+        Regex("""(?i)\b(?:upi\s*ref(?:\s*no)?|imps\s*ref(?:\s*no)?|ref(?:erence)?\s*(?:no|number|#)?|refno|utr(?:\s*no)?|rrn|txn\s*id|transaction\s*id)\s*[:.\-]?\s*([A-Za-z]{0,6}\d{6,})"""),
         Regex("""(?i)\bUPI\s*[:(]?\s*(\d{9,})"""),
     )
 
@@ -106,13 +107,13 @@ object BankSmsParser {
         Regex("""(?i)\bUPI/[A-Z0-9]+/\d+/([^/\n]+?)(?=\s+Not you|\s*/|\s*\.|\s*$)"""),
         Regex(""";\s*([A-Za-z0-9 .&'\-]+?)\s+credited""", RegexOption.IGNORE_CASE),
         Regex("""(?i)\btrf to\s+([A-Za-z0-9 .&'\-]+?)\s+(?:Ref(?:no)?|on)\b"""),
-        Regex("""(?i)\bto\s+([A-Za-z0-9 .&'@_\-]+?)\s+on\b"""),
-        Regex("""(?i)\bat\s+([A-Za-z0-9 .&'*_\-]+?)\s+(?:on|via|using|ref|txn)\b"""),
+        Regex("""(?i)\bto\s+([A-Za-z0-9 .&'@_\-]+?)\s+(?:on|via)\b"""),
+        Regex("""(?i)\bat\s+([A-Za-z0-9 .&'*_\-]+?)(?:\s+(?:on|via|using|ref|txn)\b|\.\s|\.$)"""),
     )
     private val incomePayeePatterns = listOf(
         Regex("""(?i)\b(?:from|by)\s+VPA\s+([\w.\-]+@[A-Za-z]+)"""),
         Regex("""(?i)\bUPI/[A-Z0-9]+/\d+/([^/\n]+?)(?=\s+Not you|\s*/|\s*\.|\s*$)"""),
-        Regex("""(?i)\bfrom\s+([A-Za-z0-9 .&'@_\-]+?)\s*(?:\(|\bon\b|\bvia\b|\bref\b|\bupi\b|\.|$)"""),
+        Regex("""(?i)\bfrom\s+([A-Za-z0-9 .&'@_\-]+?)(?:\s*\(|\s+on\b|\s+via\b|\s+ref\b|\s+upi\b|\s+-|\.|$)"""),
         Regex("""(?i)\bby\s+([A-Za-z][A-Za-z .&'\-]+?)\s+(?:on|via|ref)\b"""),
     )
 
@@ -212,6 +213,8 @@ object BankSmsParser {
         if (cleaned.length < 2 || cleaned.length > 48) return null
         if (cleaned.none(Char::isLetter)) return null
         if (Regex("""\b(a/c|acct|account|your|bank|card)\b""").containsMatchIn(lower)) return null
+        // "by UPI ref", "by NEFT": the channel, not a person.
+        if (lower in setOf("upi", "neft", "imps", "rtgs", "atm", "pos", "ach", "nach", "cash", "cheque", "clg")) return null
         return cleaned
     }
 
@@ -225,6 +228,7 @@ object BankSmsParser {
         Regex("""\b(nach|ach|auto[- ]?debit|autopay|e-?mandate|mandate|standing instruction)\b""").containsMatchIn(lower) -> "Auto-debit"
         "credit card" in lower -> "Credit card"
         "debit card" in lower -> "Debit card"
+        Regex("""\bpos\b""").containsMatchIn(lower) -> "Card"
         Regex("""\bcard\b""").containsMatchIn(lower) -> "Card"
         reference?.length == 12 -> "UPI"
         else -> "Bank"
