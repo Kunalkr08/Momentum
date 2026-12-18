@@ -53,10 +53,10 @@ import com.momentum.app.feature.finance.FinanceBudgetEditorScreen
 import com.momentum.app.feature.finance.FinanceBudgetsScreen
 import com.momentum.app.feature.finance.FinanceCategoriesScreen
 import com.momentum.app.feature.finance.FinanceCategoryEditorScreen
-import com.momentum.app.feature.finance.FinanceHomeScreen
-import com.momentum.app.feature.finance.FinanceTransactionDetailScreen
+import com.momentum.app.feature.finance.BankSmsSetupScreen
 import com.momentum.app.feature.finance.FinanceTransactionEditorScreen
-import com.momentum.app.feature.finance.FinanceTransactionsScreen
+import com.momentum.app.feature.finance.MoneyScreen
+import com.momentum.app.feature.finance.PaymentDetailScreen
 import com.momentum.app.feature.vault.VaultDetailScreen
 import com.momentum.app.feature.vault.VaultEditorScreen
 import com.momentum.app.feature.vault.VaultScreen
@@ -80,7 +80,7 @@ private object MomentumRoutes {
     const val HabitDetails = "habit/{habitId}"
     const val EditHabit = "habit/edit/{habitId}"
     const val Finance = "finance"
-    const val FinanceTransactions = "finance/transactions/{monthKey}"
+    const val FinanceSmsSetup = "finance/sms-setup"
     const val FinanceNewTransaction = "finance/transaction/new"
     const val FinanceTransaction = "finance/transaction/{transactionId}"
     const val FinanceEditTransaction = "finance/transaction/edit/{transactionId}"
@@ -118,7 +118,7 @@ fun MomentumApp(
         MainDestination(MomentumRoutes.Today, "Today", Icons.Outlined.Home),
         MainDestination(MomentumRoutes.Habits, "Habits", Icons.Outlined.CheckCircle),
         MainDestination(MomentumRoutes.Progress, "Progress", Icons.Outlined.BarChart),
-        MainDestination(MomentumRoutes.Finance, "Finance", Icons.Outlined.AccountBalanceWallet),
+        MainDestination(MomentumRoutes.Finance, "Money", Icons.Outlined.AccountBalanceWallet),
     )
     val showBottomBar = currentDestination?.route in mainDestinations.map { it.route }
     val isMainTab = currentDestination?.route in mainDestinations.map { it.route }
@@ -328,24 +328,23 @@ fun MomentumApp(
                 )
             }
             composable(MomentumRoutes.Finance) {
-                FinanceHomeScreen(
-                    onAddTransaction = { navController.navigate(MomentumRoutes.FinanceNewTransaction) },
-                    onOpenTransactions = { monthKey -> navController.navigate("finance/transactions/$monthKey") },
-                    onOpenCategories = { navController.navigate(MomentumRoutes.FinanceCategories) },
+                MoneyScreen(
+                    onOpenPayment = { id -> navController.navigate("finance/transaction/$id") },
+                    onOpenSmsSetup = { navController.navigate(MomentumRoutes.FinanceSmsSetup) { launchSingleTop = true } },
+                    onAddPayment = { navController.navigate(MomentumRoutes.FinanceNewTransaction) },
                     onOpenBudgets = { navController.navigate(MomentumRoutes.FinanceBudgets) },
-                    onOpenAnalytics = { navController.navigate(MomentumRoutes.FinanceAnalytics) },
-                    onOpenTransaction = { id -> navController.navigate("finance/transaction/$id") },
+                    onOpenCategories = { navController.navigate(MomentumRoutes.FinanceCategories) },
+                    onOpenTrends = { navController.navigate(MomentumRoutes.FinanceAnalytics) },
                 )
             }
-            composable(
-                route = MomentumRoutes.FinanceTransactions,
-                arguments = listOf(navArgument("monthKey") { type = NavType.StringType }),
-            ) { entry ->
-                FinanceTransactionsScreen(
-                    monthKey = entry.arguments?.getString("monthKey"),
-                    onBack = { navController.popBackStack() },
-                    onAdd = { navController.navigate(MomentumRoutes.FinanceNewTransaction) },
-                    onOpenTransaction = { id -> navController.navigate("finance/transaction/$id") },
+            composable(MomentumRoutes.FinanceSmsSetup) {
+                BankSmsSetupScreen(
+                    onDone = { navController.popBackStack() },
+                    onAddByHand = {
+                        navController.navigate(MomentumRoutes.FinanceNewTransaction) {
+                            popUpTo(MomentumRoutes.FinanceSmsSetup) { inclusive = true }
+                        }
+                    },
                 )
             }
             composable(MomentumRoutes.FinanceNewTransaction) {
@@ -358,9 +357,8 @@ fun MomentumApp(
             composable(
                 route = MomentumRoutes.FinanceTransaction,
                 arguments = listOf(navArgument("transactionId") { type = NavType.StringType }),
-            ) { entry ->
-                FinanceTransactionDetailScreen(
-                    transactionId = entry.arguments?.getString("transactionId").orEmpty(),
+            ) {
+                PaymentDetailScreen(
                     onBack = { navController.popBackStack() },
                     onEdit = { id -> navController.navigate("finance/transaction/edit/$id") },
                 )

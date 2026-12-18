@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.momentum.app.domain.model.FinanceBudget
 import com.momentum.app.domain.model.FinanceCategory
 import com.momentum.app.domain.model.FinanceTransaction
-import com.momentum.app.domain.model.FinanceTransactionType
 import com.momentum.app.domain.repository.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
@@ -23,15 +22,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 
+/** Month data for the manual editor and the budgets, categories and trends screens. */
 data class FinanceState(
     val month: YearMonth = YearMonth.now(),
     val categories: List<FinanceCategory> = emptyList(),
     val transactions: List<FinanceTransaction> = emptyList(),
     val budgets: List<FinanceBudget> = emptyList(),
-    val previousMonthExpensesMinor: Long = 0,
-    val searchQuery: String = "",
-    val transactionTypeFilter: FinanceTransactionType? = null,
-    val categoryFilter: String? = null,
     val isLoading: Boolean = true,
     val error: String? = null,
 )
@@ -42,41 +38,14 @@ class FinanceViewModel @Inject constructor(
     private val repository: FinanceRepository,
 ) : ViewModel() {
     private val selectedMonth = MutableStateFlow(YearMonth.now())
-    private val searchQuery = MutableStateFlow("")
-    private val transactionType = MutableStateFlow<FinanceTransactionType?>(null)
-    private val categoryFilter = MutableStateFlow<String?>(null)
     private val error = MutableStateFlow<String?>(null)
 
-    private val transactions = combine(
-        selectedMonth,
-        searchQuery,
-        transactionType,
-        categoryFilter,
-    ) { month, search, type, categoryId ->
-        TransactionQuery(month, search, type, categoryId)
-    }.flatMapLatest { query ->
-        repository.observeTransactions(
-            fromEpochMillis = query.month.atDay(1).startOfDayEpoch(),
-            toEpochMillis = query.month.plusMonths(1).atDay(1).startOfDayEpoch(),
-            search = query.search,
-            type = query.type,
-            categoryId = query.categoryId,
-        )
-    }
-
-    private val previousMonthExpenses = selectedMonth.flatMapLatest { month ->
-        val previous = month.minusMonths(1)
-        repository.observeTransactions(
-            fromEpochMillis = previous.atDay(1).startOfDayEpoch(),
-            toEpochMillis = previous.plusMonths(1).atDay(1).startOfDayEpoch(),
-            type = FinanceTransactionType.EXPENSE,
-        )
-    }
-
-    private val baseFinanceState = combine(
+    private val financeState = combine(
         selectedMonth,
         repository.observeCategories(),
-        transactions,
+        selectedMonth.flatMapLatest { month ->
+            repository.observeTransactions(month.atDay(1).startOfDayEpoch(), month.plusMonths(1).atDay(1).startOfDayEpoch())
+        },
         selectedMonth.flatMapLatest { repository.observeBudgets(it.toString()) },
     ) { month, categories, transactions, budgets ->
         FinanceState(
@@ -85,19 +54,6 @@ class FinanceViewModel @Inject constructor(
             transactions = transactions,
             budgets = budgets,
             isLoading = false,
-        )
-    }
-
-    private val filterState = combine(searchQuery, transactionType, categoryFilter) { search, type, categoryId ->
-        FilterState(search, type, categoryId)
-    }
-
-    private val financeState = combine(baseFinanceState, previousMonthExpenses, filterState) { data, previous, filters ->
-        data.copy(
-            previousMonthExpensesMinor = previous.sumOf { it.amountMinor },
-            searchQuery = filters.search,
-            transactionTypeFilter = filters.type,
-            categoryFilter = filters.categoryId,
         )
     }
 
@@ -115,24 +71,6 @@ class FinanceViewModel @Inject constructor(
 
     fun setMonth(monthKey: String) {
         selectedMonth.value = YearMonth.parse(monthKey)
-    }
-
-    fun setSearchQuery(value: String) {
-        searchQuery.value = value
-    }
-
-    fun setTransactionType(value: FinanceTransactionType?) {
-        transactionType.value = value
-    }
-
-    fun setCategoryFilter(value: String?) {
-        categoryFilter.value = value
-    }
-
-    fun clearFilters() {
-        searchQuery.value = ""
-        transactionType.value = null
-        categoryFilter.value = null
     }
 
     suspend fun getTransaction(id: String): FinanceTransaction? = repository.getTransaction(id)
@@ -190,19 +128,6 @@ class FinanceViewModel @Inject constructor(
             error.value = exception.message ?: fallback
             false
         }
-
-    private data class TransactionQuery(
-        val month: YearMonth,
-        val search: String,
-        val type: FinanceTransactionType?,
-        val categoryId: String?,
-    )
-
-    private data class FilterState(
-        val search: String,
-        val type: FinanceTransactionType?,
-        val categoryId: String?,
-    )
 
     private fun LocalDate.startOfDayEpoch(): Long =
         atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
