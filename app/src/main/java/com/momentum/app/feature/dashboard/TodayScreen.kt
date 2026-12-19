@@ -1,5 +1,7 @@
 package com.momentum.app.feature.dashboard
 
+import com.momentum.app.core.format.formatRupees
+import com.momentum.app.domain.model.spentMinor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,12 +61,10 @@ import com.momentum.app.core.designsystem.components.ScreenContentPadding
 import com.momentum.app.core.designsystem.components.SectionHeader
 import com.momentum.app.core.designsystem.components.habitAccentColor
 import com.momentum.app.domain.model.DayCompletionState
-import com.momentum.app.domain.model.FinanceTransactionType
 import com.momentum.app.domain.model.HabitFrequency
 import com.momentum.app.domain.model.HabitTrackingType
 import com.momentum.app.feature.activity.ActivitySummaryViewModel
 import com.momentum.app.feature.finance.FinanceViewModel
-import com.momentum.app.feature.finance.formatRupees
 import com.momentum.app.feature.insights.InsightsViewModel
 import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
@@ -102,13 +102,12 @@ fun TodayScreen(
     val name = state.displayName.trim()
     val spentToday = financeState.transactions
         .filter { transaction ->
-            transaction.type == FinanceTransactionType.EXPENSE &&
-                java.time.Instant.ofEpochMilli(transaction.dateTimeEpochMillis)
-                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate() == state.date
+            java.time.Instant.ofEpochMilli(transaction.dateTimeEpochMillis)
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate() == state.date
         }
-        .sumOf { it.amountMinor }
+        .spentMinor()
     val budgetMinor = financeState.budgets.sumOf { it.limitMinor }
-    val spentMonth = financeState.transactions.filter { it.type == FinanceTransactionType.EXPENSE }.sumOf { it.amountMinor }
+    val spentMonth = financeState.transactions.spentMinor()
     // Habits due today first, then the rest (rest days, flexible weekly habits).
     val orderedHabits = remember(state.habits) {
         state.habits.sortedBy { tile ->

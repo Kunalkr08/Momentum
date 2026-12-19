@@ -64,7 +64,7 @@ import java.util.Locale
         SyncMetadataEntity::class,
         AlarmEntity::class,
     ],
-    version = 6,
+    version = 8,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -90,6 +90,7 @@ abstract class MomentumDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_3_4)
                 .addMigrations(MIGRATION_4_5)
                 .addMigrations(MIGRATION_5_6)
+                .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
                 .addCallback(DevelopmentSeedCallback())
                 .build()
 
@@ -301,6 +302,76 @@ abstract class MomentumDatabase : RoomDatabase() {
         internal val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE alarms ADD COLUMN snoozeCount INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
+         * Bank SMS tracking: adds the SMS and user-edit columns to finance_transactions.
+         * Every existing row is kept and marked MANUAL; nothing is dropped.
+         */
+        internal val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN source TEXT NOT NULL DEFAULT 'MANUAL'")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN dedupeKey TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN customTitle TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN hiddenFromTotals INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN bankName TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN accountLast4 TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN counterparty TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN referenceNumber TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN rawSms TEXT")
+                db.execSQL("ALTER TABLE finance_transactions ADD COLUMN smsSender TEXT")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_finance_transactions_dedupeKey " +
+                        "ON finance_transactions(dedupeKey)",
+                )
+            }
+        }
+
+        /**
+         * Bank payments now come from statement CSVs instead of SMS. The SMS text and sender are
+         * dropped, the UPI ID column is renamed to vpa and the statement fields are added. SQLite
+         * before Android 11 cannot rename or drop columns, so the table is rebuilt.
+         */
+        internal val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `finance_transactions_new` (`id` TEXT NOT NULL, " +
+                        "`amountMinor` INTEGER NOT NULL, `type` TEXT NOT NULL, `categoryId` TEXT, " +
+                        "`merchant` TEXT NOT NULL, `dateTimeEpochMillis` INTEGER NOT NULL, " +
+                        "`paymentMethod` TEXT NOT NULL, `isRecurring` INTEGER NOT NULL, `note` TEXT NOT NULL, " +
+                        "`source` TEXT NOT NULL DEFAULT 'MANUAL', `dedupeKey` TEXT, `customTitle` TEXT, " +
+                        "`hiddenFromTotals` INTEGER NOT NULL DEFAULT 0, `bankName` TEXT, `accountLast4` TEXT, " +
+                        "`vpa` TEXT, `referenceNumber` TEXT, `narration` TEXT, `balanceAfterMinor` INTEGER, " +
+                        "`statementFile` TEXT, `statementRowNumber` INTEGER, `statementLine` TEXT, " +
+                        "PRIMARY KEY(`id`), FOREIGN KEY(`categoryId`) REFERENCES `finance_categories`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE SET NULL )",
+                )
+                db.execSQL(
+                    "INSERT INTO finance_transactions_new (id, amountMinor, type, categoryId, merchant, " +
+                        "dateTimeEpochMillis, paymentMethod, isRecurring, note, source, dedupeKey, customTitle, " +
+                        "hiddenFromTotals, bankName, accountLast4, vpa, referenceNumber) " +
+                        "SELECT id, amountMinor, type, categoryId, merchant, dateTimeEpochMillis, paymentMethod, " +
+                        "isRecurring, note, source, dedupeKey, customTitle, hiddenFromTotals, bankName, " +
+                        "accountLast4, counterparty, referenceNumber FROM finance_transactions",
+                )
+                db.execSQL("DROP TABLE finance_transactions")
+                db.execSQL("ALTER TABLE finance_transactions_new RENAME TO finance_transactions")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_finance_transactions_dateTimeEpochMillis` " +
+                        "ON `finance_transactions` (`dateTimeEpochMillis`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_finance_transactions_categoryId` ON `finance_transactions` (`categoryId`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_finance_transactions_type_dateTimeEpochMillis` " +
+                        "ON `finance_transactions` (`type`, `dateTimeEpochMillis`)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_finance_transactions_dedupeKey` " +
+                        "ON `finance_transactions` (`dedupeKey`)",
+                )
             }
         }
     }

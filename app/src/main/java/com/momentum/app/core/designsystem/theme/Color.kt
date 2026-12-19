@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
  * Dark: a charcoal slate (not pure black) with lighter cards and a mint accent.
  */
 internal object MomentumColors {
-    val LightBackground = Color(0xFFF6F7F4)
+    val LightBackground = Color(0xFFF3F4F1)
     val LightSurface = Color(0xFFFFFFFF)
     val LightSurfaceVariant = Color(0xFFEEF1ED)
     val LightPrimary = Color(0xFF1B6B49)
@@ -22,8 +22,8 @@ internal object MomentumColors {
     val LightOnSecondaryContainer = Color(0xFF17291F)
     val LightTertiary = Color(0xFF2F62A8)
     val LightOnTertiary = Color(0xFFFFFFFF)
-    val LightText = Color(0xFF17191A)
-    val LightMutedText = Color(0xFF5F6763)
+    val LightText = Color(0xFF101312)
+    val LightMutedText = Color(0xFF5B625E)
     val LightOutline = Color(0xFF8A918D)
     val LightOutlineVariant = Color(0xFFD5DBD6)
     val LightSurfaceContainerLowest = Color(0xFFFFFFFF)
