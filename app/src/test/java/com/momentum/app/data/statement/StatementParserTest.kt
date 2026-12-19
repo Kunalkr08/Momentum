@@ -168,7 +168,7 @@ class StatementParserTest {
 
     @Test
     fun readsQuotedCsvCells() {
-        val table = CsvTable.read("﻿a,\"b, with comma\",\"say \"\"hi\"\"\"\r\nc,d,e\r\n")
+        val table = CsvTable.read("\uFEFFa,\"b, with comma\",\"say \"\"hi\"\"\"\r\nc,d,e\r\n")
         assertEquals(listOf("a", "b, with comma", "say \"hi\""), table.rows[0])
         assertEquals(listOf("c", "d", "e"), table.rows[1])
     }

@@ -9,7 +9,7 @@ data class StatementTable(val rows: List<List<String>>, val lines: List<String>)
 /** Reads CSV text: quoted cells, doubled quotes, commas or line breaks inside quotes, CRLF, a BOM. */
 object CsvTable {
     fun read(text: String): StatementTable {
-        val clean = text.removePrefix("﻿")
+        val clean = text.removePrefix("\uFEFF")
         val delimiter = detectDelimiter(clean)
         val rows = mutableListOf<List<String>>()
         val lines = mutableListOf<String>()
