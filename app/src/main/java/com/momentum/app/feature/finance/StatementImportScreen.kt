@@ -135,7 +135,7 @@ private fun TopProgress(step: Int, onClose: () -> Unit, closeIcon: Boolean = tru
                 )
             }
         }
-        Text("$step of 2", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = colors.muted)
+        Text("$step of 2", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = colors.muted)
     }
 }
 
@@ -408,12 +408,8 @@ private fun StatTile(label: String, value: Int, dark: Boolean, modifier: Modifie
     val colors = moneyColors
     Surface(modifier = modifier, shape = MoneyShapes.tile, color = if (dark) colors.hero else colors.card) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                value.toString(),
-                style = bigAmount(26),
-                color = if (dark) Color.White else colors.ink,
-            )
-            Text(label, style = MaterialTheme.typography.labelMedium, color = if (dark) colors.mint else colors.muted, maxLines = 1)
+            FitText(value.toString(), style = bigAmount(26), color = if (dark) Color.White else colors.ink, minSize = 16)
+            FitText(label, style = MaterialTheme.typography.labelMedium, color = if (dark) colors.mint else colors.muted, minSize = 9)
         }
     }
 }

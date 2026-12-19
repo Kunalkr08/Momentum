@@ -33,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,7 +52,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -139,8 +144,9 @@ private fun MoneyHeader(
 ) {
     val colors = moneyColors
     var menuOpen by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+    Column {
+        // Line 1: which account, and the menu. Line 2: the month, which shrinks to fit beside its buttons.
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 state.account?.let { account ->
                     account.bankName + (account.accountLast4?.let { " ••$it" } ?: "")
@@ -149,25 +155,12 @@ private fun MoneyHeader(
                 color = colors.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    state.month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()),
-                    style = moneyTitle,
-                    color = colors.ink,
-                )
-                Text(
-                    state.month.year.toString(),
-                    style = moneyTitle,
-                    color = colors.muted.copy(alpha = 0.55f),
-                )
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RoundButton(Icons.Outlined.ChevronLeft, "Previous month", onPrevious)
-            RoundButton(Icons.Outlined.ChevronRight, "Next month", onNext)
             Box {
-                RoundButton(Icons.Outlined.MoreHoriz, "More", { menuOpen = true })
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.MoreHoriz, contentDescription = "More", tint = colors.ink)
+                }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     MenuItem("Add payment by hand", Icons.Outlined.Add) { menuOpen = false; onAddPayment() }
                     MenuItem("Budgets", Icons.Outlined.PieChart) { menuOpen = false; onOpenBudgets() }
@@ -175,6 +168,20 @@ private fun MoneyHeader(
                     MenuItem("Trends", Icons.Outlined.Analytics) { menuOpen = false; onOpenTrends() }
                 }
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FitText(
+                text = buildAnnotatedString {
+                    append(state.month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()))
+                    withStyle(SpanStyle(color = colors.muted.copy(alpha = 0.55f))) { append(" ${state.month.year}") }
+                },
+                style = moneyTitle,
+                color = colors.ink,
+                minSize = 18,
+                modifier = Modifier.weight(1f),
+            )
+            RoundButton(Icons.Outlined.ChevronLeft, "Previous month", onPrevious)
+            RoundButton(Icons.Outlined.ChevronRight, "Next month", onNext)
         }
     }
 }
@@ -192,11 +199,11 @@ private fun HeroCard(state: MoneyState) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text("Left this month", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f))
-                Text(
+                FitText(
                     (if (left < 0) "−" else "") + formatRupees(kotlin.math.abs(left)),
                     style = bigAmount(40),
                     color = Color.White,
-                    maxLines = 1,
+                    minSize = 22,
                 )
             }
             state.statementEnd?.let { end ->
@@ -204,6 +211,8 @@ private fun HeroCard(state: MoneyState) {
                     Text(
                         "Up to " + end.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        maxLines = 1,
+                        softWrap = false,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -247,13 +256,11 @@ private fun HeroTile(label: String, amount: String, icon: ImageVector, accent: C
                 ) { Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp)) }
                 Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f))
             }
-            Text(
+            FitText(
                 amount,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                 color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                minSize = 12,
             )
         }
     }
@@ -411,6 +418,8 @@ private fun SelectedDay(state: MoneyState, onOpenPayment: (String) -> Unit, onIm
                             if (day.spentMinor > 0) add("−${formatRupees(day.spentMinor)}")
                         }.joinToString(" · "),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        maxLines = 1,
+                        softWrap = false,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = colors.ink,
@@ -480,6 +489,31 @@ private fun PaymentRow(payment: FinanceTransaction, onClick: () -> Unit) {
                 payment.isIncome -> colors.green
                 else -> colors.ink
             },
+        )
+    }
+}
+
+/** The longest months at a narrow width and a large system font must stay on one line. */
+@Preview(name = "Header 360dp, font 1.3", widthDp = 360, fontScale = 1.3f, showBackground = true)
+@Composable
+private fun MoneyHeaderNarrowPreview() {
+    Column(Modifier.background(moneyColors.page).padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        listOf(9, 11, 12).forEach { month ->
+            MoneyHeader(
+                state = MoneyState(
+                    month = java.time.YearMonth.of(2026, month),
+                    account = com.momentum.app.domain.model.ImportedAccount("Bank of India", "3107", 0L),
+                    isLoading = false,
+                ),
+                onPrevious = {}, onNext = {}, onAddPayment = {}, onOpenBudgets = {}, onOpenCategories = {}, onOpenTrends = {},
+            )
+        }
+        HeroCard(
+            MoneyState(
+                summary = MoneySummary(inMinor = 1_25_00_000L, outMinor = 3_86_400L),
+                statementEnd = LocalDate.of(2026, 12, 18),
+                isLoading = false,
+            ),
         )
     }
 }

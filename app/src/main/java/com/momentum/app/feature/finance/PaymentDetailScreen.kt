@@ -179,10 +179,11 @@ private fun HeroCard(payment: FinanceTransaction, onRename: (String) -> Boolean)
                 )
             }
         }
-        Text(
+        FitText(
             (if (payment.isIncome) "+" else "−") + formatRupees(payment.amountMinor),
             style = bigAmount(44),
             color = if (payment.isIncome) colors.green else colors.ink,
+            minSize = 24,
             modifier = Modifier.padding(top = 16.dp, bottom = 12.dp),
         )
         if (editing) {

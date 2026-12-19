@@ -1,6 +1,10 @@
 package com.momentum.app.feature.finance
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -210,3 +214,30 @@ fun TileBox(size: Dp, corner: Dp, color: Color, content: @Composable BoxScope.()
         content = content,
     )
 }
+
+/**
+ * One line of large text that shrinks (down to [minSize]) instead of wrapping or pushing its
+ * neighbours, e.g. "September 2026" at a big system font on a 360dp phone.
+ */
+@Composable
+fun FitText(
+    text: AnnotatedString,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    minSize: Int = 14,
+) {
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = style.copy(color = if (color == Color.Unspecified) style.color else color),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = minSize.sp, maxFontSize = style.fontSize, stepSize = 1.sp),
+    )
+}
+
+@Composable
+fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified, minSize: Int = 14) =
+    FitText(AnnotatedString(text), style, modifier, color, minSize)
