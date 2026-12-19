@@ -229,10 +229,13 @@ fun FinanceTransactionEntity.toDomain() = FinanceTransaction(
     hiddenFromTotals = hiddenFromTotals,
     bankName = bankName,
     accountLast4 = accountLast4,
-    counterparty = counterparty,
+    vpa = vpa,
     referenceNumber = referenceNumber,
-    rawSms = rawSms,
-    smsSender = smsSender,
+    narration = narration,
+    balanceAfterMinor = balanceAfterMinor,
+    statementFile = statementFile,
+    statementRowNumber = statementRowNumber,
+    statementLine = statementLine,
     dedupeKey = dedupeKey,
 )
 
@@ -252,10 +255,13 @@ fun FinanceTransaction.toEntity() = FinanceTransactionEntity(
     hiddenFromTotals = hiddenFromTotals,
     bankName = bankName,
     accountLast4 = accountLast4,
-    counterparty = counterparty,
+    vpa = vpa,
     referenceNumber = referenceNumber,
-    rawSms = rawSms,
-    smsSender = smsSender,
+    narration = narration,
+    balanceAfterMinor = balanceAfterMinor,
+    statementFile = statementFile,
+    statementRowNumber = statementRowNumber,
+    statementLine = statementLine,
 )
 
 fun FinanceBudgetEntity.toDomain() = FinanceBudget(

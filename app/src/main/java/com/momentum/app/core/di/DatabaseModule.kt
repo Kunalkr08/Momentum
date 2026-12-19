@@ -43,10 +43,6 @@ import com.momentum.app.domain.repository.ActivityPermissionChecker
 import com.momentum.app.domain.repository.HealthConnectStepsSource
 import com.momentum.app.domain.repository.StepCounterSource
 import com.momentum.app.domain.repository.ReminderScheduler
-import com.momentum.app.data.sms.AndroidSmsInboxSource
-import com.momentum.app.data.sms.BankSmsRepositoryImpl
-import com.momentum.app.data.sms.SmsInboxSource
-import com.momentum.app.domain.repository.BankSmsRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -136,12 +132,6 @@ abstract class RepositoryBindings {
 
     @Binds
     abstract fun bindFinanceRepository(implementation: FinanceRepositoryImpl): FinanceRepository
-
-    @Binds
-    abstract fun bindBankSmsRepository(implementation: BankSmsRepositoryImpl): BankSmsRepository
-
-    @Binds
-    abstract fun bindSmsInboxSource(implementation: AndroidSmsInboxSource): SmsInboxSource
 
     @Binds
     abstract fun bindActivityRepository(implementation: ActivityRepositoryImpl): ActivityRepository

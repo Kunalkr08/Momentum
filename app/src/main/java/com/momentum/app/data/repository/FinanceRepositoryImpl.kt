@@ -9,7 +9,7 @@ import com.momentum.app.domain.model.FinanceCategory
 import com.momentum.app.domain.model.FinanceTransaction
 import com.momentum.app.domain.model.FinanceTransactionSource
 import com.momentum.app.domain.model.FinanceTransactionType
-import com.momentum.app.domain.model.SmsAccount
+import com.momentum.app.domain.model.ImportedAccount
 import com.momentum.app.domain.repository.FinanceRepository
 import java.time.YearMonth
 import javax.inject.Inject
@@ -28,9 +28,11 @@ class FinanceRepositoryImpl @Inject constructor(
         return dao.observeTransactions(fromEpochMillis, toEpochMillis).map { rows -> rows.map { it.toDomain() } }
     }
 
-    override fun observeLatestSmsAccount(): Flow<SmsAccount?> =
-        dao.observeLatestSmsAccount().map { row ->
-            row?.bankName?.let { bank -> SmsAccount(bankName = bank, accountLast4 = row.accountLast4) }
+    override fun observeLatestImportedAccount(): Flow<ImportedAccount?> =
+        dao.observeLatestImportedAccount().map { row ->
+            row?.bankName?.let { bank ->
+                ImportedAccount(bankName = bank, accountLast4 = row.accountLast4, lastPaymentEpochMillis = row.lastPaymentEpochMillis)
+            }
         }
 
     override fun observeTransaction(id: String): Flow<FinanceTransaction?> =
@@ -55,7 +57,7 @@ class FinanceRepositoryImpl @Inject constructor(
             }
         }
         val existing = dao.getTransaction(transaction.id)?.toDomain()
-        // The editor only knows the hand-entered fields; keep the SMS and user fields it does not show.
+        // The editor only knows the hand-entered fields; keep the statement and user fields it does not show.
         val merged = existing?.let {
             transaction.copy(
                 source = it.source,
@@ -64,10 +66,13 @@ class FinanceRepositoryImpl @Inject constructor(
                 hiddenFromTotals = it.hiddenFromTotals,
                 bankName = it.bankName,
                 accountLast4 = it.accountLast4,
-                counterparty = it.counterparty,
+                vpa = it.vpa,
                 referenceNumber = it.referenceNumber,
-                rawSms = it.rawSms,
-                smsSender = it.smsSender,
+                narration = it.narration,
+                balanceAfterMinor = it.balanceAfterMinor,
+                statementFile = it.statementFile,
+                statementRowNumber = it.statementRowNumber,
+                statementLine = it.statementLine,
             )
         } ?: transaction
         dao.upsertTransaction(merged.copy(merchant = merged.merchant.trim()).toEntity())
@@ -79,19 +84,24 @@ class FinanceRepositoryImpl @Inject constructor(
         syncScheduler.enqueueNow()
     }
 
-    override suspend fun addSmsTransaction(transaction: FinanceTransaction): Boolean {
-        require(transaction.source == FinanceTransactionSource.SMS) { "Only SMS payments are added this way." }
-        requireNotNull(transaction.dedupeKey) { "An SMS payment needs a dedupe key." }
-        require(transaction.amountMinor > 0) { "Transaction amount must be greater than zero." }
-        val inserted = dao.insertTransactionIfNew(transaction.toEntity()) != -1L
-        if (inserted) syncScheduler.enqueueNow()
-        return inserted
+    override suspend fun existingDedupeKeys(keys: Collection<String>): Set<String> =
+        keys.distinct().chunked(MAX_QUERY_ARGS).flatMapTo(mutableSetOf()) { dao.findExistingDedupeKeys(it) }
+
+    override suspend fun addImportedTransactions(transactions: List<FinanceTransaction>): Int {
+        transactions.forEach { transaction ->
+            require(transaction.isImported) { "Only imported payments are added this way." }
+            requireNotNull(transaction.dedupeKey) { "An imported payment needs a dedupe key." }
+            require(transaction.amountMinor > 0) { "Transaction amount must be greater than zero." }
+        }
+        val added = transactions.count { dao.insertTransactionIfNew(it.toEntity()) != -1L }
+        if (added > 0) syncScheduler.enqueueNow()
+        return added
     }
 
     override suspend fun renameTransaction(id: String, title: String) {
         val existing = requireNotNull(dao.getTransaction(id)) { "This payment is no longer available." }
         val trimmed = title.trim()
-        if (existing.source == FinanceTransactionSource.SMS) {
+        if (existing.source != FinanceTransactionSource.MANUAL) {
             dao.updateCustomTitle(id, trimmed.takeIf { it.isNotEmpty() && it != existing.merchant })
         } else {
             require(trimmed.isNotEmpty()) { "Add a name for this payment." }
@@ -141,5 +151,10 @@ class FinanceRepositoryImpl @Inject constructor(
     override suspend fun deleteBudget(id: String) {
         dao.deleteBudget(id)
         syncScheduler.enqueueNow()
+    }
+
+    private companion object {
+        /** SQLite's limit on query arguments is 999 on older Android versions. */
+        const val MAX_QUERY_ARGS = 900
     }
 }

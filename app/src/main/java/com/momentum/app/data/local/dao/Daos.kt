@@ -246,15 +246,19 @@ interface FinanceDao {
         toEpochMillis: Long,
     ): Flow<List<FinanceTransactionEntity>>
 
-    /** The bank and account of the newest SMS payment, for the "Synced from SMS" line. */
+    /** The bank and account of the newest imported payment, for the Money header. */
     @Query(
         """
-        SELECT bankName, accountLast4 FROM finance_transactions
-        WHERE source = 'SMS' AND bankName IS NOT NULL
+        SELECT bankName, accountLast4, dateTimeEpochMillis AS lastPaymentEpochMillis FROM finance_transactions
+        WHERE source != 'MANUAL' AND bankName IS NOT NULL
         ORDER BY dateTimeEpochMillis DESC LIMIT 1
         """,
     )
-    fun observeLatestSmsAccount(): Flow<SmsAccountRow?>
+    fun observeLatestImportedAccount(): Flow<ImportedAccountRow?>
+
+    /** Which of [keys] are already stored, so an import can show what it would skip. */
+    @Query("SELECT dedupeKey FROM finance_transactions WHERE dedupeKey IN (:keys)")
+    suspend fun findExistingDedupeKeys(keys: List<String>): List<String>
 
     @Query("SELECT * FROM finance_transactions WHERE id = :id LIMIT 1")
     fun observeTransaction(id: String): Flow<FinanceTransactionEntity?>
@@ -269,7 +273,7 @@ interface FinanceDao {
     suspend fun getTransactionByDedupeKey(dedupeKey: String): FinanceTransactionEntity?
 
     /**
-     * Adds an SMS payment unless one with the same dedupe key is already stored.
+     * Adds an imported payment unless one with the same dedupe key is already stored.
      * Returns -1 when it was a duplicate, so re-imports never touch the user's rename, note or hide flag.
      */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -312,7 +316,8 @@ interface FinanceDao {
     suspend fun deleteBudget(id: String)
 }
 
-data class SmsAccountRow(
+data class ImportedAccountRow(
     val bankName: String?,
     val accountLast4: String?,
+    val lastPaymentEpochMillis: Long,
 )

@@ -100,7 +100,7 @@ class MoneyMonthTest {
     @Test
     fun metaLineMarksRenamesNotesAndHiddenPayments() {
         val payment = tx("lunch", 17, 860).copy(customTitle = "Lunch with team", note = "My share")
-        assertEquals("13:42 · UPI · Renamed · Note", payment.metaLine("13:42"))
+        assertEquals("13:42 · UPI · Renamed · Has note", payment.metaLine("13:42"))
         assertEquals("13:42 · UPI · Hidden", tx("x", 1, 1, hidden = true).metaLine("13:42"))
     }
 }

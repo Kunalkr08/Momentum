@@ -12,11 +12,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class FinanceSmsMigrationTest {
+class FinanceImportMigrationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun versionSixKeepsHandEnteredTransactionsAndAddsSmsColumns() {
+    fun versionSixToEightKeepsPaymentsAndMovesToStatementColumns() {
         context.deleteDatabase(TEST_DATABASE)
         val helper = FrameworkSQLiteOpenHelperFactory().create(
             SupportSQLiteOpenHelper.Configuration.builder(context)
@@ -69,6 +69,36 @@ class FinanceSmsMigrationTest {
                 assertTrue(cursor.moveToFirst())
                 assertEquals(3, cursor.getInt(0))
             }
+            database.execSQL("UPDATE finance_transactions SET counterparty = 'bigbowlcafe@okaxis', rawSms = 'Rs 860 debited' WHERE id = 'sms-1'")
+
+            MomentumDatabase.MIGRATION_7_8.migrate(database)
+            database.query("SELECT id, merchant, note, source, dedupeKey, vpa, narration, statementLine FROM finance_transactions ORDER BY id").use { cursor ->
+                assertEquals(3, cursor.count)
+                assertTrue(cursor.moveToFirst())
+                assertEquals("coffee", cursor.getString(0))
+                assertEquals("Breakfast", cursor.getString(2))
+                assertTrue(cursor.moveToNext())
+                assertEquals("sms-1", cursor.getString(0))
+                assertEquals("SMS", cursor.getString(3))
+                assertEquals("ref:EXPENSE:1", cursor.getString(4))
+                assertEquals("bigbowlcafe@okaxis", cursor.getString(5))
+                assertTrue(cursor.isNull(6))
+                assertTrue(cursor.isNull(7))
+            }
+            database.query("PRAGMA table_info(finance_transactions)").use { cursor ->
+                val columns = buildList { while (cursor.moveToNext()) add(cursor.getString(1)) }
+                assertTrue("rawSms" !in columns && "smsSender" !in columns && "counterparty" !in columns)
+                assertTrue("balanceAfterMinor" in columns && "statementFile" in columns && "statementRowNumber" in columns)
+            }
+            // The unique dedupe index survives the rebuild.
+            database.execSQL(
+                "INSERT OR IGNORE INTO finance_transactions (id, amountMinor, type, merchant, dateTimeEpochMillis, paymentMethod, isRecurring, note, source, dedupeKey) " +
+                    "VALUES ('csv-1', 86000, 'EXPENSE', 'Bigbowlcafe', 3, 'UPI', 0, '', 'CSV_IMPORT', 'ref:EXPENSE:1')",
+            )
+            database.query("SELECT COUNT(*) FROM finance_transactions").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(3, cursor.getInt(0))
+            }
         } finally {
             helper.close()
             context.deleteDatabase(TEST_DATABASE)
@@ -76,6 +106,6 @@ class FinanceSmsMigrationTest {
     }
 
     private companion object {
-        const val TEST_DATABASE = "momentum_finance_sms_migration"
+        const val TEST_DATABASE = "momentum_finance_import_migration"
     }
 }

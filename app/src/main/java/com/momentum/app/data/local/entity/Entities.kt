@@ -274,17 +274,20 @@ data class FinanceTransactionEntity(
     val note: String,
     @ColumnInfo(defaultValue = "MANUAL")
     val source: FinanceTransactionSource = FinanceTransactionSource.MANUAL,
-    /** Bank reference or SMS hash; unique so a bank message is only ever imported once. */
+    /** Bank reference or a hash of the statement line; unique so a line is only ever imported once. */
     val dedupeKey: String? = null,
     val customTitle: String? = null,
     @ColumnInfo(defaultValue = "0")
     val hiddenFromTotals: Boolean = false,
     val bankName: String? = null,
     val accountLast4: String? = null,
-    val counterparty: String? = null,
+    val vpa: String? = null,
     val referenceNumber: String? = null,
-    val rawSms: String? = null,
-    val smsSender: String? = null,
+    val narration: String? = null,
+    val balanceAfterMinor: Long? = null,
+    val statementFile: String? = null,
+    val statementRowNumber: Int? = null,
+    val statementLine: String? = null,
 )
 
 @Entity(

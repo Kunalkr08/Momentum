@@ -334,10 +334,10 @@ class SyncCoordinator @Inject constructor(
             ?: identityForRemote(type, change)
         var pending = outboxDao.getForEntity(type, identity.localKey).isNotEmpty()
         if (pending && type == TYPE_TRANSACTION && identity.serverVersion == null &&
-            financeDao.getTransaction(identity.localKey)?.source == FinanceTransactionSource.SMS
+            financeDao.getTransaction(identity.localKey)?.let { it.source != FinanceTransactionSource.MANUAL } == true
         ) {
-            // Another phone uploaded (or deleted) the same bank SMS first. Its id is ours too (both
-            // come from the dedupe key), so drop our never-sent create and take the server's record.
+            // Another phone imported (or deleted) the same statement line first. Its id is ours too
+            // (both come from the dedupe key), so drop our never-sent create and take the server's record.
             outboxDao.deleteForEntity(type, identity.localKey)
             pending = false
         }
@@ -498,9 +498,12 @@ class SyncCoordinator @Inject constructor(
                     ?.takeIf { financeDao.getAllCategories().any { category -> category.id == it } }
                 val existing = financeDao.getTransaction(localKey)
                 val source = enumValue(payload.string("source") ?: "MANUAL", FinanceTransactionSource.MANUAL)
-                val dedupeKey = payload.string("smsDedupeKey")?.takeIf { source == FinanceTransactionSource.SMS }
+                val dedupeKey = (payload.string("importKey") ?: payload.string("smsDedupeKey"))
+                    ?.takeIf { source != FinanceTransactionSource.MANUAL }
+                // Statement-file details stay on the phone that read the file; keep them if this phone has them.
+                val sameLine = existing?.takeIf { it.dedupeKey != null && it.dedupeKey == dedupeKey }
                 if (dedupeKey != null) {
-                    // This phone read the same SMS under another id (an older build): the server's copy wins.
+                    // This phone has the same statement line under another id: the server's copy wins.
                     financeDao.getTransactionByDedupeKey(dedupeKey)
                         ?.takeIf { it.id != localKey }
                         ?.let { financeDao.deleteTransaction(it.id) }
@@ -513,11 +516,13 @@ class SyncCoordinator @Inject constructor(
                         customTitle = payload.string("customTitle"),
                         bankName = payload.string("bankName"),
                         accountLast4 = payload.string("accountLast4"),
-                        counterparty = payload.string("counterparty"),
+                        vpa = payload.string("vpa") ?: payload.string("counterparty"),
                         referenceNumber = payload.string("referenceNumber"),
-                        smsSender = payload.string("smsSender"),
-                        // The message text never leaves the phone that read it; keep it if this phone has it.
-                        rawSms = existing?.rawSms?.takeIf { existing.dedupeKey == dedupeKey },
+                        narration = payload.string("narration"),
+                        balanceAfterMinor = sameLine?.balanceAfterMinor,
+                        statementFile = sameLine?.statementFile,
+                        statementRowNumber = sameLine?.statementRowNumber,
+                        statementLine = sameLine?.statementLine,
                         id = localKey,
                         amountMinor = payload.long("amountMinor"),
                         type = enumValue(payload.requiredString("type"), FinanceTransactionType.EXPENSE),
@@ -729,18 +734,19 @@ class SyncCoordinator @Inject constructor(
         addProperty("paymentMethod", row.paymentMethod)
         addProperty("isRecurring", row.isRecurring)
         addProperty("note", row.note)
-        // Payments read from bank SMS carry their parsed details and the user's edits.
-        // The message text itself (rawSms) is never uploaded.
+        // Imported payments carry the statement's details and the user's edits. The statement
+        // file, its raw line and the balance stay on the phone.
         addProperty("source", row.source.name)
         addProperty("hiddenFromTotals", row.hiddenFromTotals)
-        row.customTitle?.let { addProperty("customTitle", it) }
-        if (row.source == FinanceTransactionSource.SMS) {
-            row.dedupeKey?.let { addProperty("smsDedupeKey", it) }
-            row.bankName?.let { addProperty("bankName", it) }
+        row.customTitle?.let { addProperty("customTitle", it.take(160)) }
+        if (row.source != FinanceTransactionSource.MANUAL) {
+            row.dedupeKey?.let { addProperty("importKey", it) }
+            row.bankName?.let { addProperty("bankName", it.take(80)) }
             row.accountLast4?.let { addProperty("accountLast4", it) }
-            row.counterparty?.let { addProperty("counterparty", it) }
-            row.referenceNumber?.let { addProperty("referenceNumber", it) }
-            row.smsSender?.let { addProperty("smsSender", it) }
+            addProperty("payee", row.merchant.take(160))
+            row.vpa?.let { addProperty("vpa", it.take(128)) }
+            row.referenceNumber?.let { addProperty("referenceNumber", it.take(64)) }
+            row.narration?.let { addProperty("narration", it.take(512)) }
         }
     }
 
