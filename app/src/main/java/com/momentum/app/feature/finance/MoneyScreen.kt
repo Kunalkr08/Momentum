@@ -1,14 +1,15 @@
 package com.momentum.app.feature.finance
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,21 +19,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,36 +48,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.momentum.app.core.designsystem.components.MomentumCircleButton
-import com.momentum.app.core.designsystem.components.MomentumProgressBar
-import com.momentum.app.core.designsystem.components.MomentumRowDivider
-import com.momentum.app.core.designsystem.components.MomentumScreenTitle
-import com.momentum.app.core.designsystem.components.MomentumSurface
-import com.momentum.app.core.designsystem.components.ScreenContentPadding
-import com.momentum.app.core.designsystem.theme.isMomentumDark
 import com.momentum.app.core.format.formatCompactRupees
-import com.momentum.app.core.format.formatFinanceTime
 import com.momentum.app.core.format.formatRupees
 import com.momentum.app.core.format.formatSignedRupees
-import com.momentum.app.core.format.prettifyPayee
 import com.momentum.app.domain.model.FinanceTransaction
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
 import java.util.Locale
 
-/** Money: one month at a glance, filled in from bank SMS. Replaces the old finance home. */
+/** Money: one month at a glance, filled in from imported bank statements. */
 @Composable
 fun MoneyScreen(
+    showDay: LocalDate?,
+    onDayShown: () -> Unit,
     onOpenPayment: (String) -> Unit,
-    onOpenSmsSetup: () -> Unit,
+    onImportStatement: () -> Unit,
     onAddPayment: () -> Unit,
     onOpenBudgets: () -> Unit,
     onOpenCategories: () -> Unit,
@@ -85,178 +79,100 @@ fun MoneyScreen(
     viewModel: MoneyViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val colors = moneyColors
 
-    // First visit: explain SMS tracking once.
-    LaunchedEffect(state.isLoading, state.sms.setupSeen) {
-        if (!state.isLoading && !state.sms.setupSeen) onOpenSmsSetup()
+    LaunchedEffect(showDay) {
+        if (showDay != null) {
+            viewModel.show(showDay)
+            onDayShown()
+        }
     }
 
-    LazyColumn(
-        contentPadding = ScreenContentPadding,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        item {
-            MoneyHeader(
-                state = state,
-                onOpenSmsSetup = onOpenSmsSetup,
-                onAddPayment = onAddPayment,
-                onOpenBudgets = onOpenBudgets,
-                onOpenCategories = onOpenCategories,
-                onOpenTrends = onOpenTrends,
-            )
-        }
-        when {
-            state.isLoading -> item {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    Box(Modifier.fillMaxSize().background(colors.page)) {
+        LazyColumn(
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                MoneyHeader(
+                    state = state,
+                    onPrevious = { viewModel.changeMonth(-1) },
+                    onNext = { viewModel.changeMonth(1) },
+                    onAddPayment = onAddPayment,
+                    onOpenBudgets = onOpenBudgets,
+                    onOpenCategories = onOpenCategories,
+                    onOpenTrends = onOpenTrends,
+                )
             }
-            state.error != null -> item { Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error) }
-            else -> {
-                item {
-                    MonthCard(
-                        state = state,
-                        onPrevious = { viewModel.changeMonth(-1) },
-                        onNext = { viewModel.changeMonth(1) },
-                    )
+            when {
+                state.isLoading -> item {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = colors.green)
+                    }
                 }
-                item { DayByDayCard(state = state, onSelect = viewModel::selectDate) }
-                item { SelectedDay(state = state, onOpenPayment = onOpenPayment, onAddPayment = onAddPayment) }
+                state.error != null -> item { Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error) }
+                else -> {
+                    item { HeroCard(state) }
+                    item { DayByDayCard(state = state, onSelect = viewModel::selectDate) }
+                    item { SelectedDay(state = state, onOpenPayment = onOpenPayment, onImport = onImportStatement) }
+                }
             }
         }
+        BlackPill(
+            text = "Import statement",
+            icon = Icons.Outlined.FileUpload,
+            onClick = onImportStatement,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
+        )
     }
 }
 
 @Composable
 private fun MoneyHeader(
     state: MoneyState,
-    onOpenSmsSetup: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     onAddPayment: () -> Unit,
     onOpenBudgets: () -> Unit,
     onOpenCategories: () -> Unit,
     onOpenTrends: () -> Unit,
 ) {
+    val colors = moneyColors
     var menuOpen by remember { mutableStateOf(false) }
-    MomentumScreenTitle(
-        title = "Money",
-        trailing = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MomentumCircleButton(
-                    icon = Icons.Outlined.AccountBalance,
-                    contentDescription = "Bank SMS settings",
-                    onClick = onOpenSmsSetup,
-                )
-                Box {
-                    MomentumCircleButton(
-                        icon = Icons.Outlined.MoreVert,
-                        contentDescription = "More",
-                        onClick = { menuOpen = true },
-                    )
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        MenuItem("Add payment by hand", Icons.Outlined.Add) { menuOpen = false; onAddPayment() }
-                        MenuItem("Budgets", Icons.Outlined.PieChart) { menuOpen = false; onOpenBudgets() }
-                        MenuItem("Categories", Icons.Outlined.Category) { menuOpen = false; onOpenCategories() }
-                        MenuItem("Trends", Icons.Outlined.Analytics) { menuOpen = false; onOpenTrends() }
-                    }
-                }
-            }
-        },
-    )
-    Row(
-        modifier = Modifier.padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        val synced = state.sms.trackingEnabled
-        Box(
-            Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(if (synced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
-        )
-        Text(
-            text = when {
-                !synced -> "Added by hand · SMS sync is off"
-                state.smsAccount != null -> buildString {
-                    append("Synced from SMS · ")
-                    append(state.smsAccount.bankName)
-                    state.smsAccount.accountLast4?.let { append(" ••").append(it) }
-                }
-                else -> "Synced from SMS · waiting for your first bank message"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun MenuItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        leadingIcon = { Icon(icon, contentDescription = null) },
-        onClick = onClick,
-    )
-}
-
-@Composable
-private fun MonthCard(state: MoneyState, onPrevious: () -> Unit, onNext: () -> Unit) {
-    MomentumSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-        Column(
-            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPrevious) { Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous month") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                state.account?.let { account ->
+                    account.bankName + (account.accountLast4?.let { " ••$it" } ?: "")
+                } ?: "No statement yet",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    state.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
+                    state.month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()),
+                    style = moneyTitle,
+                    color = colors.ink,
                 )
-                IconButton(onClick = onNext) { Icon(Icons.Outlined.ChevronRight, contentDescription = "Next month") }
-            }
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                FlowTile(
-                    label = "Money in",
-                    amount = formatRupees(state.summary.inMinor),
-                    icon = Icons.Outlined.ArrowUpward,
-                    container = MaterialTheme.colorScheme.primaryContainer,
-                    content = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                FlowTile(
-                    label = "Money out",
-                    amount = formatRupees(state.summary.outMinor),
-                    icon = Icons.Outlined.ArrowDownward,
-                    container = MaterialTheme.colorScheme.surfaceVariant,
-                    content = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                Text(
+                    state.month.year.toString(),
+                    style = moneyTitle,
+                    color = colors.muted.copy(alpha = 0.55f),
                 )
             }
-            Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val percent = state.summary.spentPercent
-                val left = state.summary.leftMinor
-                MomentumProgressBar(
-                    progress = (percent ?: if (state.summary.outMinor > 0) 100 else 0) / 100f,
-                    height = 8.dp,
-                    color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                )
-                Row {
-                    Text(
-                        if (percent != null) "$percent% of income spent" else "No money in yet this month",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        if (left >= 0) "${formatRupees(left)} left" else "${formatRupees(-left)} over",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (left >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RoundButton(Icons.Outlined.ChevronLeft, "Previous month", onPrevious)
+            RoundButton(Icons.Outlined.ChevronRight, "Next month", onNext)
+            Box {
+                RoundButton(Icons.Outlined.MoreHoriz, "More", { menuOpen = true })
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    MenuItem("Add payment by hand", Icons.Outlined.Add) { menuOpen = false; onAddPayment() }
+                    MenuItem("Budgets", Icons.Outlined.PieChart) { menuOpen = false; onOpenBudgets() }
+                    MenuItem("Categories", Icons.Outlined.Category) { menuOpen = false; onOpenCategories() }
+                    MenuItem("Trends", Icons.Outlined.Analytics) { menuOpen = false; onOpenTrends() }
                 }
             }
         }
@@ -264,24 +180,78 @@ private fun MonthCard(state: MoneyState, onPrevious: () -> Unit, onNext: () -> U
 }
 
 @Composable
-private fun FlowTile(
-    label: String,
-    amount: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    container: Color,
-    content: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = container, contentColor = content) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
-                Text(label, style = MaterialTheme.typography.bodySmall)
+private fun MenuItem(label: String, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(icon, contentDescription = null) }, onClick = onClick)
+}
+
+@Composable
+private fun HeroCard(state: MoneyState) {
+    val colors = moneyColors
+    val left = state.summary.leftMinor
+    MoneyCard(modifier = Modifier.fillMaxWidth(), color = colors.hero, padding = PaddingValues(20.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text("Left this month", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f))
+                Text(
+                    (if (left < 0) "−" else "") + formatRupees(kotlin.math.abs(left)),
+                    style = bigAmount(40),
+                    color = Color.White,
+                    maxLines = 1,
+                )
+            }
+            state.statementEnd?.let { end ->
+                Surface(shape = MoneyShapes.pill, color = colors.heroTile, contentColor = colors.mint) {
+                    Text(
+                        "Up to " + end.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        val percent = state.summary.spentPercent
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(colors.heroTrack)) {
+            Box(
+                Modifier
+                    .fillMaxWidth(((percent ?: if (state.summary.outMinor > 0) 100 else 0) / 100f).coerceIn(0f, 1f))
+                    .height(8.dp)
+                    .clip(CircleShape)
+                    .background(if (left < 0) Color(0xFFFF9C8A) else colors.mint),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (percent != null) "$percent% of money in is spent" else "No money in yet this month",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.7f),
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HeroTile("Money in", formatRupees(state.summary.inMinor), Icons.Outlined.SouthWest, colors.mint, Modifier.weight(1f))
+            HeroTile("Money out", formatRupees(state.summary.outMinor), Icons.Outlined.NorthEast, Color.White, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun HeroTile(label: String, amount: String, icon: ImageVector, accent: Color, modifier: Modifier) {
+    val colors = moneyColors
+    Surface(modifier = modifier, shape = MoneyShapes.tile, color = colors.heroTile) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.size(24.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp)) }
+                Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f))
             }
             Text(
                 amount,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -291,29 +261,39 @@ private fun FlowTile(
 
 @Composable
 private fun DayByDayCard(state: MoneyState, onSelect: (LocalDate) -> Unit) {
-    MomentumSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-        Column(
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(modifier = Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.Bottom) {
-                Text("Day by day", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("Amount spent each day", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val colors = moneyColors
+    MoneyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 14.dp)) {
+        Row(modifier = Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Day by day",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = colors.ink,
+                modifier = Modifier.weight(1f),
+            )
+            Legend(Modifier.size(7.dp).clip(CircleShape).background(colors.green), "In")
+            Spacer(Modifier.width(12.dp))
+            Legend(Modifier.width(14.dp).height(9.dp).clip(RoundedCornerShape(3.dp)).background(colors.heatHigh), "Big spend")
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su").forEach { day ->
+                Text(
+                    day,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.muted,
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf("M", "T", "W", "T", "F", "S", "S").forEach { day ->
-                    Text(
-                        day,
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            val cells: List<MoneyDay?> = List(state.leadingBlanks) { null } + state.days
+        }
+        Spacer(Modifier.height(6.dp))
+        val noDataAfter = state.statementEnd?.takeIf { !it.isAfter(state.today) } ?: state.today
+        val cells: List<MoneyDay?> = List(state.leadingBlanks) { null } + state.days
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             cells.chunked(7).forEach { week ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     week.forEach { day ->
                         if (day == null) {
                             Spacer(Modifier.weight(1f))
@@ -321,6 +301,7 @@ private fun DayByDayCard(state: MoneyState, onSelect: (LocalDate) -> Unit) {
                             DayCell(
                                 day = day,
                                 selected = day.date == state.selectedDate,
+                                noData = day.date.isAfter(noDataAfter),
                                 onClick = { onSelect(day.date) },
                                 modifier = Modifier.weight(1f),
                             )
@@ -329,60 +310,42 @@ private fun DayByDayCard(state: MoneyState, onSelect: (LocalDate) -> Unit) {
                     repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Row(
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LegendDot(MaterialTheme.colorScheme.primary, "Money came in", Modifier.size(6.dp))
-                LegendDot(heatColor(SpendLevel.HIGH), "Heavier spending", Modifier.width(12.dp).height(8.dp))
-            }
         }
     }
 }
 
 @Composable
-private fun LegendDot(color: Color, label: String, swatchModifier: Modifier = Modifier) {
+private fun Legend(swatch: Modifier, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(swatchModifier.clip(RoundedCornerShape(3.dp)).background(color))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(swatch)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = moneyColors.muted)
     }
 }
 
-/** Light peach tints in light mode; the same hue, translucent, on the dark slate. */
 @Composable
-private fun heatColor(level: SpendLevel): Color {
-    if (isMomentumDark) {
-        val peach = Color(0xFFF2A65A)
-        return when (level) {
-            SpendLevel.NONE -> MaterialTheme.colorScheme.background
-            SpendLevel.LOW -> peach.copy(alpha = 0.10f)
-            SpendLevel.MEDIUM -> peach.copy(alpha = 0.20f)
-            SpendLevel.HIGH -> peach.copy(alpha = 0.32f)
-        }
-    }
+private fun heat(level: SpendLevel): Color {
+    val colors = moneyColors
     return when (level) {
-        SpendLevel.NONE -> MaterialTheme.colorScheme.background
-        SpendLevel.LOW -> Color(0xFFFBF3EC)
-        SpendLevel.MEDIUM -> Color(0xFFF8E6D6)
-        SpendLevel.HIGH -> Color(0xFFF2D3B8)
+        SpendLevel.NONE -> colors.card
+        SpendLevel.LOW -> colors.heatLow
+        SpendLevel.MEDIUM -> colors.heatMedium
+        SpendLevel.HIGH -> colors.heatHigh
     }
 }
 
 @Composable
-private fun DayCell(day: MoneyDay, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
+private fun DayCell(day: MoneyDay, selected: Boolean, noData: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = moneyColors
     val background = when {
-        selected -> colors.primary
-        day.isFuture -> colors.surface
-        else -> heatColor(day.level)
+        selected -> colors.hero
+        noData -> colors.card
+        else -> heat(day.level)
     }
     val foreground = when {
-        selected -> colors.onPrimary
-        day.isFuture -> colors.outline
-        else -> colors.onSurface
+        selected -> Color.White
+        noData -> colors.muted.copy(alpha = 0.5f)
+        else -> colors.ink
     }
-    val border = if (day.isToday && !selected) BorderStroke(1.5.dp, colors.primary) else null
     val label = buildString {
         append(day.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())))
         append(", spent ")
@@ -391,156 +354,131 @@ private fun DayCell(day: MoneyDay, selected: Boolean, onClick: () -> Unit, modif
     }
     Column(
         modifier = modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(54.dp)
+            .clip(MoneyShapes.cell)
             .background(background)
-            .then(if (border != null) Modifier.border(border, RoundedCornerShape(12.dp)) else Modifier)
+            .then(if (day.isToday && !selected) Modifier.border(1.5.dp, colors.ink, MoneyShapes.cell) else Modifier)
             .clickable(onClick = onClick)
             .semantics { contentDescription = label }
-            .padding(top = 5.dp, bottom = 4.dp),
+            .padding(top = 6.dp, bottom = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             day.date.dayOfMonth.toString(),
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.ExtraBold,
             color = foreground,
         )
         Text(
-            when {
-                day.isFuture -> ""
-                day.spentMinor > 0 -> formatCompactRupees(day.spentMinor)
-                else -> "–"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = foreground.copy(alpha = 0.85f),
+            if (!noData && day.spentMinor > 0) formatCompactRupees(day.spentMinor) else "",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = foreground.copy(alpha = 0.75f),
             maxLines = 1,
         )
         Box(
-            Modifier
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(
-                    when {
-                        !day.hasIncome -> Color.Transparent
-                        selected -> colors.onPrimary
-                        else -> colors.primary
-                    },
-                ),
+            Modifier.size(5.dp).clip(CircleShape).background(
+                when {
+                    !day.hasIncome -> Color.Transparent
+                    selected -> colors.mint
+                    else -> colors.green
+                },
+            ),
         )
     }
 }
 
 @Composable
-private fun SelectedDay(state: MoneyState, onOpenPayment: (String) -> Unit, onAddPayment: () -> Unit) {
+private fun SelectedDay(state: MoneyState, onOpenPayment: (String) -> Unit, onImport: () -> Unit) {
+    val colors = moneyColors
     val date = state.selectedDate
-    val title = buildString {
-        when (date) {
-            state.today -> append("Today, ")
-            state.today.minusDays(1) -> append("Yesterday, ")
-            else -> append(date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())).append(", ")
-        }
-        append(date.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())))
-    }
     val day = state.selectedDay
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(modifier = Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.Bottom) {
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Row(modifier = Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                date.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = colors.ink,
+                modifier = Modifier.weight(1f),
+            )
             if (day != null && (day.spentMinor > 0 || day.receivedMinor > 0)) {
-                Text(
-                    buildList {
-                        if (day.receivedMinor > 0) add("+${formatRupees(day.receivedMinor)}")
-                        if (day.spentMinor > 0) add("−${formatRupees(day.spentMinor)}")
-                    }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        MomentumSurface(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                if (state.dayPayments.isEmpty()) {
+                Surface(shape = MoneyShapes.pill, color = colors.card) {
                     Text(
-                        if (state.sms.trackingEnabled) "No bank messages for this day." else "Nothing recorded for this day.",
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        buildList {
+                            if (day.receivedMinor > 0) add("+${formatRupees(day.receivedMinor)}")
+                            if (day.spentMinor > 0) add("−${formatRupees(day.spentMinor)}")
+                        }.joinToString(" · "),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ink,
                     )
-                    TextButton(onClick = onAddPayment, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
-                        Text("Add a payment by hand")
-                    }
-                } else {
-                    state.dayPayments.forEachIndexed { index, payment ->
-                        if (index > 0) MomentumRowDivider(startInset = 68.dp)
-                        PaymentRow(payment, onClick = { onOpenPayment(payment.id) })
-                    }
                 }
             }
         }
-        if (state.dayPayments.isNotEmpty()) {
-            Text(
-                "Tap a payment to rename it or add a note.",
-                modifier = Modifier.padding(horizontal = 4.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        MoneyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(vertical = 6.dp)) {
+            if (state.dayPayments.isEmpty()) {
+                Text(
+                    if (state.account == null) {
+                        "Import your bank statement to see each day's payments."
+                    } else {
+                        "No payments on this day."
+                    },
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                )
+                if (state.account == null) {
+                    TextButton(onClick = onImport, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)) {
+                        Text("Import statement", color = colors.green, fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else {
+                state.dayPayments.forEach { payment -> PaymentRow(payment, onClick = { onOpenPayment(payment.id) }) }
+            }
         }
-    }
-}
-
-@Composable
-fun PaymentAvatar(payment: FinanceTransaction, size: androidx.compose.ui.unit.Dp = 40.dp) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(if (payment.isIncome) colors.primaryContainer else colors.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            payment.displayTitle.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "₹",
-            style = if (size >= 56.dp) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
-            color = if (payment.isIncome) colors.onPrimaryContainer else colors.onSurfaceVariant,
-        )
     }
 }
 
 @Composable
 private fun PaymentRow(payment: FinanceTransaction, onClick: () -> Unit) {
+    val colors = moneyColors
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PaymentAvatar(payment)
+        CategoryTile(payment.displayTitle, payment.isIncome)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                if (payment.isRenamed) payment.displayTitle else prettifyPayee(payment.displayTitle),
-                style = MaterialTheme.typography.titleSmall,
+                payment.displayTitle,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                payment.metaLine(formatFinanceTime(payment.dateTimeEpochMillis)),
+                payment.metaLine(),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Text(
             formatSignedRupees(payment),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
             color = when {
-                payment.hiddenFromTotals -> MaterialTheme.colorScheme.outline
-                payment.isIncome -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.onSurface
+                payment.hiddenFromTotals -> colors.muted
+                payment.isIncome -> colors.green
+                else -> colors.ink
             },
         )
     }

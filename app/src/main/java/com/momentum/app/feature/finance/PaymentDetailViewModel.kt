@@ -59,7 +59,7 @@ class PaymentDetailViewModel @Inject constructor(
 
     fun rename(title: String): Boolean {
         val trimmed = title.trim()
-        if (trimmed.isEmpty() && state.value.payment?.isFromSms == false) {
+        if (trimmed.isEmpty() && state.value.payment?.isImported == false) {
             error.value = "Add a name for this payment."
             return false
         }

@@ -87,11 +87,12 @@ object MoneyMonth {
 }
 
 /** The small grey line under a payment: "13:42 · UPI · Renamed · Note". */
-fun FinanceTransaction.metaLine(time: String): String = buildList {
-    add(time)
+/** "UPI · Renamed · Has note"; hand-entered payments start with their time. */
+fun FinanceTransaction.metaLine(time: String? = null): String = buildList {
+    time?.let(::add)
     add(paymentMethod)
     if (isRenamed) add("Renamed")
-    if (note.isNotBlank()) add("Note")
+    if (note.isNotBlank()) add("Has note")
     if (hiddenFromTotals) add("Hidden")
 }.joinToString(" · ")
 

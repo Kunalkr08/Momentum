@@ -3,9 +3,7 @@ package com.momentum.app.feature.finance
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.momentum.app.domain.model.FinanceTransaction
-import com.momentum.app.domain.model.SmsAccount
-import com.momentum.app.domain.repository.BankSmsRepository
-import com.momentum.app.domain.repository.BankSmsSettings
+import com.momentum.app.domain.model.ImportedAccount
 import com.momentum.app.domain.repository.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
@@ -30,8 +28,10 @@ data class MoneyState(
     val leadingBlanks: Int = 0,
     val days: List<MoneyDay> = emptyList(),
     val dayPayments: List<FinanceTransaction> = emptyList(),
-    val smsAccount: SmsAccount? = null,
-    val sms: BankSmsSettings = BankSmsSettings(),
+    /** The bank account of the newest import, or null before the first statement. */
+    val account: ImportedAccount? = null,
+    /** The last day of the newest statement; days after it have no bank data yet. */
+    val statementEnd: LocalDate? = null,
     val isLoading: Boolean = true,
     val error: String? = null,
 ) {
@@ -42,7 +42,6 @@ data class MoneyState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class MoneyViewModel @Inject constructor(
     private val finance: FinanceRepository,
-    bankSms: BankSmsRepository,
     private val clock: Clock,
 ) : ViewModel() {
     private val zone: ZoneId get() = clock.zone
@@ -61,9 +60,8 @@ class MoneyViewModel @Inject constructor(
         month,
         selectedDate,
         monthTransactions,
-        finance.observeLatestSmsAccount(),
-        bankSms.observeSettings(),
-    ) { month, selected, transactions, account, sms ->
+        finance.observeLatestImportedAccount(),
+    ) { month, selected, transactions, account ->
         val today = today
         MoneyState(
             month = month,
@@ -73,8 +71,10 @@ class MoneyViewModel @Inject constructor(
             leadingBlanks = MoneyMonth.leadingBlanks(month),
             days = MoneyMonth.days(month, transactions, today, zone),
             dayPayments = MoneyMonth.paymentsOn(selected, transactions, zone),
-            smsAccount = account,
-            sms = sms,
+            account = account,
+            statementEnd = account?.let {
+                java.time.Instant.ofEpochMilli(it.lastPaymentEpochMillis).atZone(zone).toLocalDate()
+            },
             isLoading = false,
         )
     }
@@ -85,6 +85,12 @@ class MoneyViewModel @Inject constructor(
         val next = month.value.plusMonths(by)
         month.value = next
         selectedDate.value = MoneyMonth.defaultSelection(next, today)
+    }
+
+    /** Opens [date]'s month with that day selected, e.g. after an import. */
+    fun show(date: LocalDate) {
+        month.value = YearMonth.from(date)
+        selectedDate.value = date
     }
 
     fun selectDate(date: LocalDate) {

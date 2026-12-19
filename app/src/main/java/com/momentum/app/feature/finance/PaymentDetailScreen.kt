@@ -1,38 +1,40 @@
 package com.momentum.app.feature.finance
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,21 +49,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.momentum.app.core.designsystem.components.MomentumRowDivider
-import com.momentum.app.core.designsystem.components.MomentumSurface
-import com.momentum.app.core.designsystem.components.ScreenContentPadding
-import com.momentum.app.core.format.formatFinanceDateTime
-import com.momentum.app.core.format.formatFinanceTime
-import com.momentum.app.core.format.formatSignedRupees
-import com.momentum.app.core.format.prettifyPayee
+import com.momentum.app.core.format.formatRupees
 import com.momentum.app.domain.model.FinanceTransaction
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** One payment: rename it, describe it, see where it came from, or leave it out of the totals. */
@@ -74,6 +79,7 @@ fun PaymentDetailScreen(
     val state by viewModel.state.collectAsState()
     val description by viewModel.description.collectAsState()
     val payment = state.payment
+    val colors = moneyColors
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -81,26 +87,18 @@ fun PaymentDetailScreen(
     LaunchedEffect(payment?.id) { payment?.let { viewModel.loadDescription(it.note) } }
 
     LazyColumn(
-        contentPadding = ScreenContentPadding,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        modifier = Modifier.fillMaxSize().background(colors.page),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to month")
-                }
-                Text(
-                    "Payment",
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
+                RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back to month", onBack)
+                Spacer(Modifier.weight(1f))
                 Box {
-                    IconButton(onClick = { menuOpen = true }, enabled = payment != null) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "More options")
-                    }
+                    RoundButton(Icons.Outlined.MoreHoriz, "More options", { menuOpen = true }, enabled = payment != null)
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        if (payment?.isFromSms == false) {
+                        if (payment?.isImported == false) {
                             DropdownMenuItem(
                                 text = { Text("Edit amount and details") },
                                 leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
@@ -118,44 +116,14 @@ fun PaymentDetailScreen(
         }
         when {
             state.isLoading -> Unit
-            payment == null -> item {
-                Text("This payment is no longer available.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            payment == null -> item { Text("This payment is no longer available.", color = colors.muted) }
             else -> {
-                item { HeaderCard(payment, onRename = viewModel::rename) }
-                item {
-                    DescriptionCard(
-                        text = description ?: payment.note,
-                        onChange = viewModel::onDescriptionChange,
-                    )
-                }
-                item { DetailsCard(payment) }
-                payment.rawSms?.let { sms -> item { OriginalSmsCard(payment, sms) } }
-                if (state.error != null) {
-                    item { Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error) }
-                }
-                item {
-                    OutlinedButton(
-                        onClick = { viewModel.setHidden(!payment.hiddenFromTotals) },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Text(
-                            if (payment.hiddenFromTotals) "Count in totals again" else "Hide from totals",
-                            color = if (payment.hiddenFromTotals) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-                if (payment.hiddenFromTotals) {
-                    item {
-                        Text(
-                            "Hidden payments stay in the day's list but are left out of money in, money out and budgets.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                item { HeroCard(payment, onRename = viewModel::rename) }
+                item { DescriptionCard(text = description ?: payment.note, onChange = viewModel::onDescriptionChange) }
+                if (payment.isImported) item { FactsGrid(payment) }
+                payment.statementLine?.let { line -> item { StatementLineCard(line, payment.statementRowNumber) } }
+                if (state.error != null) item { Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error) }
+                item { HideRow(payment.hiddenFromTotals, onChange = viewModel::setHidden) }
             }
         }
     }
@@ -166,8 +134,8 @@ fun PaymentDetailScreen(
             title = { Text("Delete this payment?") },
             text = {
                 Text(
-                    if (payment?.isFromSms == true) {
-                        "It is removed from Momentum. The bank message stays on your phone; " +
+                    if (payment?.isImported == true) {
+                        "It is removed from Momentum. Importing the same statement again brings it back; " +
                             "to just leave it out of your totals, use Hide from totals instead."
                     } else {
                         "It is removed from your money history."
@@ -186,189 +154,247 @@ fun PaymentDetailScreen(
 }
 
 @Composable
-private fun HeaderCard(payment: FinanceTransaction, onRename: (String) -> Boolean) {
+private fun HeroCard(payment: FinanceTransaction, onRename: (String) -> Boolean) {
+    val colors = moneyColors
     var editing by rememberSaveable(payment.id) { mutableStateOf(false) }
-    var draft by rememberSaveable(payment.id) { mutableStateOf(payment.displayTitle) }
-    val shownTitle = if (payment.isRenamed) payment.displayTitle else prettifyPayee(payment.displayTitle)
-    MomentumSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            PaymentAvatar(payment, size = 56.dp)
-            if (!editing) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        shownTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    FilledTonalIconButton(
-                        onClick = { draft = payment.displayTitle; editing = true },
-                        modifier = Modifier.size(36.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                    ) {
-                        Icon(Icons.Outlined.Edit, contentDescription = "Rename payment", modifier = Modifier.size(16.dp))
-                    }
-                }
-            } else {
-                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Payment name", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val save = { if (onRename(draft)) editing = false }
-                        OutlinedTextField(
-                            value = draft,
-                            onValueChange = { draft = it.take(60) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { save() }),
-                        )
-                        Button(onClick = save, shape = RoundedCornerShape(14.dp), modifier = Modifier.height(52.dp)) {
-                            Text("Save")
-                        }
-                    }
-                    if (payment.isFromSms) {
-                        Text(
-                            "From SMS: “${payment.merchant}”",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            if (!editing && payment.isFromSms && payment.isRenamed) {
+    val date = Instant.ofEpochMilli(payment.dateTimeEpochMillis).atZone(ZoneId.systemDefault())
+    MoneyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CategoryTile(payment.displayTitle, payment.isIncome, size = 48.dp, corner = 16.dp)
+            Column {
                 Text(
-                    "From SMS: “${payment.merchant}”",
+                    (if (payment.isIncome) "Received · " else "Paid · ") +
+                        date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.ink,
+                )
+                Text(
+                    buildList {
+                        add(payment.paymentMethod)
+                        payment.bankName?.let { add(it + (payment.accountLast4?.let { last4 -> " ••$last4" } ?: "")) }
+                    }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.muted,
                 )
             }
-            Text(
-                formatSignedRupees(payment),
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                color = if (payment.isIncome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        }
+        Text(
+            (if (payment.isIncome) "+" else "−") + formatRupees(payment.amountMinor),
+            style = bigAmount(44),
+            color = if (payment.isIncome) colors.green else colors.ink,
+            modifier = Modifier.padding(top = 16.dp, bottom = 12.dp),
+        )
+        if (editing) {
+            TitleEditor(
+                initial = payment.displayTitle,
+                onSave = { title -> if (onRename(title)) editing = false },
             )
-            Text(
-                "${if (payment.isIncome) "Received" else "Paid"} · ${formatFinanceDateTime(payment.dateTimeEpochMillis)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        } else {
+            Surface(
+                onClick = { editing = true },
+                shape = MoneyShapes.pill,
+                color = colors.field,
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        payment.displayTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape).background(colors.cta),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Edit, contentDescription = "Rename", tint = colors.onCta, modifier = Modifier.size(14.dp)) }
+                }
+            }
+        }
+        if (payment.isImported && payment.isRenamed) {
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Bank's name: " + (payment.narrationName ?: payment.merchant),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    " · Use this",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.green,
+                    modifier = Modifier.clickable { onRename("") },
+                )
+            }
+        }
+    }
+}
+
+/** The bank's own spelling of the payee, e.g. BIGBOWLCAFE, when the narration has it. */
+private val FinanceTransaction.narrationName: String?
+    get() = narration?.split('/', '-')?.map { it.trim() }
+        ?.firstOrNull { it.equals(merchant, ignoreCase = true) }
+
+@Composable
+private fun TitleEditor(initial: String, onSave: (String) -> Unit) {
+    val colors = moneyColors
+    var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier
+                .weight(1f)
+                .clip(MoneyShapes.cell)
+                .background(colors.field)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = { value = it },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.titleMedium.copy(color = colors.ink, fontWeight = FontWeight.Bold),
+                cursorBrush = SolidColor(colors.green),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onSave(value.text) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
+        }
+        Surface(onClick = { onSave(value.text) }, shape = MoneyShapes.pill, color = colors.cta, contentColor = colors.onCta) {
+            Text("Save", modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp), fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 private fun DescriptionCard(text: String, onChange: (String) -> Unit) {
-    MomentumSurface(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Description", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
+    val colors = moneyColors
+    MoneyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Description",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = colors.ink,
+                modifier = Modifier.weight(1f),
+            )
+            Text("Saved as you type", style = MaterialTheme.typography.labelSmall, color = colors.muted)
+        }
+        Spacer(Modifier.size(10.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 84.dp)
+                .clip(MoneyShapes.cell)
+                .background(colors.field)
+                .padding(14.dp),
+        ) {
+            if (text.isEmpty()) {
+                Text("What was this for? Who was it with?", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+            }
+            BasicTextField(
                 value = text,
                 onValueChange = onChange,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
-                placeholder = { Text("What was this for? e.g. Team lunch, my share for 4 people") },
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                    focusedContainerColor = MaterialTheme.colorScheme.background,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                ),
-                minLines = 3,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.ink),
+                cursorBrush = SolidColor(colors.green),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+@Composable
+private fun FactsGrid(payment: FinanceTransaction) {
+    val facts = listOf(
+        (if (payment.isIncome) "Received from" else "Paid to") to (payment.vpa ?: payment.merchant),
+        (if (payment.paymentMethod == "UPI") "UPI reference" else "Reference") to (payment.referenceNumber ?: "—"),
+        "Balance after" to (payment.balanceAfterMinor?.let(::formatRupees) ?: "—"),
+        "Imported from" to (payment.statementFile ?: payment.bankName ?: "Bank statement"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        facts.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { (label, value) -> FactTile(label, value, Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FactTile(label: String, value: String, modifier: Modifier) {
+    val colors = moneyColors
+    Surface(modifier = modifier, shape = MoneyShapes.tile, color = colors.card) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.muted)
             Text(
-                "Only you see this. Saved automatically.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
 @Composable
-private fun DetailsCard(payment: FinanceTransaction) {
-    val rows = buildList {
-        payment.bankName?.let { bank ->
-            add("Account" to (bank + (payment.accountLast4?.let { " ••$it" } ?: "")))
+private fun StatementLineCard(line: String, rowNumber: Int?) {
+    val colors = moneyColors
+    var open by rememberSaveable { mutableStateOf(false) }
+    MoneyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { open = !open }.padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Original statement line",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = colors.ink,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = colors.muted)
         }
-        add((if (payment.isIncome) "Received via" else "Paid via") to payment.paymentMethod)
-        payment.counterparty?.let { add((if (payment.isIncome) "From" to it else "To" to it)) }
-        payment.referenceNumber?.let {
-            add((if (payment.paymentMethod == "UPI") "UPI reference" else "Reference") to it)
-        }
-        if (!payment.isFromSms && payment.isRecurring) add("Recurring" to "Yes")
-    }
-    MomentumSurface(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            rows.forEachIndexed { index, (label, value) ->
-                if (index > 0) MomentumRowDivider(startInset = 0.dp)
-                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        value,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f).padding(start = 16.dp),
-                    )
-                }
+        AnimatedVisibility(open) {
+            Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    line,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.ink,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.field).padding(12.dp),
+                )
+                rowNumber?.let { Text("Row $it of the file", style = MaterialTheme.typography.labelSmall, color = colors.muted) }
             }
         }
     }
 }
 
 @Composable
-private fun OriginalSmsCard(payment: FinanceTransaction, sms: String) {
-    var open by rememberSaveable(payment.id) { mutableStateOf(false) }
-    MomentumSurface(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Surface(onClick = { open = !open }, color = MaterialTheme.colorScheme.surface) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Outlined.Chat,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text("Original bank message", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Text(
-                        if (open) "Hide" else "Show",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+private fun HideRow(hidden: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = moneyColors
+    MoneyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Hide from totals", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.ink)
+                Text("For transfers between your own accounts", style = MaterialTheme.typography.bodySmall, color = colors.muted)
             }
-            if (open) {
-                Column(
-                    modifier = Modifier
-                        .padding(bottom = 14.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        "From ${payment.smsSender ?: payment.bankName.orEmpty()} · ${formatFinanceTime(payment.dateTimeEpochMillis)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(sms, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                }
-            }
+            Switch(
+                checked = hidden,
+                onCheckedChange = onChange,
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.green, checkedThumbColor = colors.card),
+            )
         }
     }
 }

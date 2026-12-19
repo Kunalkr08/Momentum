@@ -53,10 +53,10 @@ import com.momentum.app.feature.finance.FinanceBudgetEditorScreen
 import com.momentum.app.feature.finance.FinanceBudgetsScreen
 import com.momentum.app.feature.finance.FinanceCategoriesScreen
 import com.momentum.app.feature.finance.FinanceCategoryEditorScreen
-import com.momentum.app.feature.finance.BankSmsSetupScreen
 import com.momentum.app.feature.finance.FinanceTransactionEditorScreen
 import com.momentum.app.feature.finance.MoneyScreen
 import com.momentum.app.feature.finance.PaymentDetailScreen
+import com.momentum.app.feature.finance.StatementImportScreen
 import com.momentum.app.feature.vault.VaultDetailScreen
 import com.momentum.app.feature.vault.VaultEditorScreen
 import com.momentum.app.feature.vault.VaultScreen
@@ -80,7 +80,7 @@ private object MomentumRoutes {
     const val HabitDetails = "habit/{habitId}"
     const val EditHabit = "habit/edit/{habitId}"
     const val Finance = "finance"
-    const val FinanceSmsSetup = "finance/sms-setup"
+    const val FinanceImport = "finance/import"
     const val FinanceNewTransaction = "finance/transaction/new"
     const val FinanceTransaction = "finance/transaction/{transactionId}"
     const val FinanceEditTransaction = "finance/transaction/edit/{transactionId}"
@@ -327,23 +327,26 @@ fun MomentumApp(
                     onEdit = { id -> navController.navigate("habit/edit/$id") },
                 )
             }
-            composable(MomentumRoutes.Finance) {
+            composable(MomentumRoutes.Finance) { entry ->
+                val showDay by entry.savedStateHandle.getStateFlow<Long?>(SHOW_MONEY_DAY, null).collectAsState()
                 MoneyScreen(
+                    showDay = showDay?.let(java.time.LocalDate::ofEpochDay),
+                    onDayShown = { entry.savedStateHandle[SHOW_MONEY_DAY] = null },
                     onOpenPayment = { id -> navController.navigate("finance/transaction/$id") },
-                    onOpenSmsSetup = { navController.navigate(MomentumRoutes.FinanceSmsSetup) { launchSingleTop = true } },
+                    onImportStatement = { navController.navigate(MomentumRoutes.FinanceImport) { launchSingleTop = true } },
                     onAddPayment = { navController.navigate(MomentumRoutes.FinanceNewTransaction) },
                     onOpenBudgets = { navController.navigate(MomentumRoutes.FinanceBudgets) },
                     onOpenCategories = { navController.navigate(MomentumRoutes.FinanceCategories) },
                     onOpenTrends = { navController.navigate(MomentumRoutes.FinanceAnalytics) },
                 )
             }
-            composable(MomentumRoutes.FinanceSmsSetup) {
-                BankSmsSetupScreen(
-                    onDone = { navController.popBackStack() },
-                    onAddByHand = {
-                        navController.navigate(MomentumRoutes.FinanceNewTransaction) {
-                            popUpTo(MomentumRoutes.FinanceSmsSetup) { inclusive = true }
-                        }
+            composable(MomentumRoutes.FinanceImport) {
+                StatementImportScreen(
+                    onClose = { navController.popBackStack() },
+                    onImported = { lastDay ->
+                        // Show the month the statement ends in, with its last day selected.
+                        navController.previousBackStackEntry?.savedStateHandle?.set(SHOW_MONEY_DAY, lastDay?.toEpochDay())
+                        navController.popBackStack()
                     },
                 )
             }
@@ -429,3 +432,6 @@ fun MomentumApp(
         }
     }
 }
+
+/** Set by the import screen so Money opens on the last day of the imported statement. */
+private const val SHOW_MONEY_DAY = "money_show_day"
