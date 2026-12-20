@@ -1,0 +1,60 @@
+package com.momentum.app.data.remote
+
+import retrofit2.http.GET
+import retrofit2.http.Query
+
+data class BriefDto(
+    val temperatureC: Double? = null,
+    val highC: Double? = null,
+    val weatherCode: Int? = null,
+    val condition: String? = null,
+    val isDay: Boolean? = null,
+    val airQualityIndex: Int? = null,
+    val airQualityLabel: String? = null,
+)
+
+data class NewsArticleDto(
+    val id: String? = null,
+    val title: String? = null,
+    val source: String? = null,
+    val url: String? = null,
+    val imageUrl: String? = null,
+    val topic: String? = null,
+    val publishedAt: String? = null,
+)
+
+data class NewsDto(
+    val topic: String? = null,
+    val articles: List<NewsArticleDto>? = null,
+)
+
+data class TeamScoreDto(
+    val name: String? = null,
+    val shortName: String? = null,
+    val score: String? = null,
+    val detail: String? = null,
+)
+
+data class LiveMatchDto(
+    val id: String? = null,
+    val sport: String? = null,
+    val title: String? = null,
+    val status: String? = null,
+    val teams: List<TeamScoreDto>? = null,
+)
+
+data class LiveScoresDto(
+    val matches: List<LiveMatchDto>? = null,
+)
+
+/** The backend's Home feed. These routes need no sign-in, so they go through a client without the account token. */
+interface FeedApi {
+    @GET("api/v1/brief")
+    suspend fun brief(@Query("lat") latitude: Double, @Query("lon") longitude: Double): BriefDto
+
+    @GET("api/v1/news")
+    suspend fun news(@Query("topic") topic: String): NewsDto
+
+    @GET("api/v1/scores/live")
+    suspend fun liveScores(): LiveScoresDto
+}

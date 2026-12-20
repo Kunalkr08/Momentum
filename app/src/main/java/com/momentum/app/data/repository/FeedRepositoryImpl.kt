@@ -1,0 +1,169 @@
+package com.momentum.app.data.repository
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import com.momentum.app.data.remote.FeedApi
+import com.momentum.app.data.remote.LiveMatchDto
+import com.momentum.app.data.remote.NewsArticleDto
+import com.momentum.app.domain.model.LiveMatch
+import com.momentum.app.domain.model.NewsArticle
+import com.momentum.app.domain.model.NewsTopic
+import com.momentum.app.domain.model.TeamScore
+import com.momentum.app.domain.model.WeatherBrief
+import com.momentum.app.domain.repository.FeedRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Instant
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.savedNewsStore by preferencesDataStore(name = "saved_news")
+private val SAVED_ARTICLES = stringPreferencesKey("saved_articles")
+
+/** What is stored for a saved story: its headline and link, never its text. */
+private data class SavedArticleRecord(
+    val id: String = "",
+    val title: String = "",
+    val source: String = "",
+    val url: String = "",
+    val imageUrl: String? = null,
+    val topic: String? = null,
+    val publishedAtMillis: Long? = null,
+)
+
+@Singleton
+class FeedRepositoryImpl @Inject constructor(
+    private val api: FeedApi,
+    private val gson: Gson,
+    @ApplicationContext private val context: Context,
+) : FeedRepository {
+    private data class Cached<T>(val value: T, val atMillis: Long)
+
+    private val briefCache = ConcurrentHashMap<String, Cached<WeatherBrief>>()
+    private val newsCache = ConcurrentHashMap<NewsTopic, Cached<List<NewsArticle>>>()
+    @Volatile private var scoresCache: Cached<List<LiveMatch>>? = null
+
+    override suspend fun brief(latitude: Double, longitude: Double, forceRefresh: Boolean): Result<WeatherBrief> {
+        val key = String.format(Locale.ROOT, "%.1f,%.1f", latitude, longitude)
+        briefCache[key]?.takeIf { !forceRefresh && it.isFresh(BRIEF_TTL_MILLIS) }?.let { return Result.success(it.value) }
+        return load {
+            val dto = api.brief(latitude, longitude)
+            WeatherBrief(
+                temperatureC = dto.temperatureC,
+                highC = dto.highC,
+                weatherCode = dto.weatherCode,
+                condition = dto.condition,
+                isDay = dto.isDay ?: true,
+                airQualityLabel = dto.airQualityLabel,
+            ).also { briefCache[key] = Cached(it, now()) }
+        }
+    }
+
+    override suspend fun news(topic: NewsTopic, forceRefresh: Boolean): Result<List<NewsArticle>> {
+        newsCache[topic]?.takeIf { !forceRefresh && it.isFresh(NEWS_TTL_MILLIS) }?.let { return Result.success(it.value) }
+        return load {
+            api.news(topic.key).articles.orEmpty().mapNotNull { it.toArticle() }
+                .also { newsCache[topic] = Cached(it, now()) }
+        }
+    }
+
+    override suspend fun liveMatches(forceRefresh: Boolean): Result<List<LiveMatch>> {
+        scoresCache?.takeIf { !forceRefresh && it.isFresh(SCORES_TTL_MILLIS) }?.let { return Result.success(it.value) }
+        return load {
+            api.liveScores().matches.orEmpty().mapNotNull { it.toMatch() }
+                .also { scoresCache = Cached(it, now()) }
+        }
+    }
+
+    override fun observeSaved(): Flow<List<NewsArticle>> =
+        context.savedNewsStore.data.map { preferences -> decode(preferences[SAVED_ARTICLES]).map { it.toArticle() } }
+
+    override suspend fun setSaved(article: NewsArticle, saved: Boolean) {
+        context.savedNewsStore.edit { preferences ->
+            val others = decode(preferences[SAVED_ARTICLES]).filter { it.id != article.id }
+            val updated = if (saved) listOf(article.toRecord()) + others else others
+            preferences[SAVED_ARTICLES] = gson.toJson(updated.take(MAX_SAVED))
+        }
+    }
+
+    private fun decode(json: String?): List<SavedArticleRecord> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching {
+            gson.fromJson<List<SavedArticleRecord>>(json, object : TypeToken<List<SavedArticleRecord>>() {}.type)
+        }.getOrNull().orEmpty().filter { it.id.isNotBlank() && it.url.isNotBlank() }
+    }
+
+    private suspend fun <T> load(block: suspend () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            Result.failure(exception)
+        }
+
+    private fun Cached<*>.isFresh(ttlMillis: Long) = now() - atMillis < ttlMillis
+
+    private fun now() = System.currentTimeMillis()
+
+    private fun NewsArticleDto.toArticle(): NewsArticle? {
+        val title = title?.trim().orEmpty()
+        val link = url?.trim().orEmpty()
+        if (title.isEmpty() || !link.isWebLink()) return null
+        return NewsArticle(
+            id = id?.takeIf { it.isNotBlank() } ?: link,
+            title = title,
+            source = source?.trim().orEmpty(),
+            url = link,
+            imageUrl = imageUrl?.trim()?.takeIf { it.isWebLink() },
+            topic = NewsTopic.fromKey(topic),
+            publishedAt = publishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
+        )
+    }
+
+    private fun LiveMatchDto.toMatch(): LiveMatch? {
+        val teams = teams.orEmpty().mapNotNull { team ->
+            val name = team.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            TeamScore(name, team.shortName?.takeIf { it.isNotBlank() } ?: name.take(3).uppercase(), team.score, team.detail)
+        }
+        if (teams.size < 2) return null
+        return LiveMatch(id.orEmpty(), sport.orEmpty(), title.orEmpty(), status.orEmpty(), teams)
+    }
+
+    private fun NewsArticle.toRecord() = SavedArticleRecord(
+        id = id,
+        title = title,
+        source = source,
+        url = url,
+        imageUrl = imageUrl,
+        topic = topic?.key,
+        publishedAtMillis = publishedAt?.toEpochMilli(),
+    )
+
+    private fun SavedArticleRecord.toArticle() = NewsArticle(
+        id = id,
+        title = title,
+        source = source,
+        url = url,
+        imageUrl = imageUrl,
+        topic = NewsTopic.fromKey(topic),
+        publishedAt = publishedAtMillis?.let(Instant::ofEpochMilli),
+    )
+
+    private fun String.isWebLink() = startsWith("https://") || startsWith("http://")
+
+    private companion object {
+        const val BRIEF_TTL_MILLIS = 15 * 60 * 1000L
+        const val NEWS_TTL_MILLIS = 10 * 60 * 1000L
+        const val SCORES_TTL_MILLIS = 60 * 1000L
+        const val MAX_SAVED = 200
+    }
+}

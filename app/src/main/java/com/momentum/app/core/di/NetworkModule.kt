@@ -6,14 +6,19 @@ import com.momentum.app.data.auth.EncryptedRefreshTokenStore
 import com.momentum.app.data.auth.RefreshTokenStore
 import com.momentum.app.data.remote.AccessTokenHolder
 import com.momentum.app.data.remote.AuthApi
+import com.momentum.app.data.remote.FeedApi
 import com.momentum.app.data.remote.SyncApi
 import com.momentum.app.data.repository.AccountRepositoryImpl
+import com.momentum.app.data.repository.FeedRepositoryImpl
 import com.momentum.app.domain.repository.AccountRepository
+import com.momentum.app.domain.repository.FeedRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.TimeUnit
+import javax.inject.Named
 import javax.inject.Singleton
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -54,6 +59,31 @@ object NetworkProviders {
     @Provides
     @Singleton
     fun provideSyncApi(retrofit: Retrofit): SyncApi = retrofit.create(SyncApi::class.java)
+
+    /**
+     * The Home feed needs no account, so its client sends no token: an expired one would make the
+     * server refuse even these open routes.
+     */
+    @Provides
+    @Singleton
+    @Named(FEED_CLIENT)
+    fun provideFeedOkHttpClient(): OkHttpClient =
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideFeedApi(@Named(FEED_CLIENT) client: OkHttpClient, gson: Gson): FeedApi =
+        Retrofit.Builder()
+            .baseUrl(BuildConfig.BACKEND_BASE_URL)
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create(gson))
+            .build()
+            .create(FeedApi::class.java)
+
+    const val FEED_CLIENT = "feed"
 }
 
 @Module
@@ -66,4 +96,8 @@ abstract class NetworkBindings {
     @Binds
     @Singleton
     abstract fun bindAccountRepository(implementation: AccountRepositoryImpl): AccountRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindFeedRepository(implementation: FeedRepositoryImpl): FeedRepository
 }
