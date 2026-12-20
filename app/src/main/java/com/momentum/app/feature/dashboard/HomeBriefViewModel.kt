@@ -107,7 +107,10 @@ class HomeBriefViewModel @Inject constructor(
             val weather = async { loadWeather() }
             val next = async { loadNextUp() }
             val live = async { feedRepository.liveMatches().getOrNull()?.firstOrNull() }
-            val stories = async { feedRepository.news(NewsTopic.FOR_YOU).getOrNull()?.take(TOP_STORIES).orEmpty() }
+            val stories = async { feedRepository.news(NewsTopic.FOR_YOU).getOrNull().orEmpty()
+                    // Picture cards lead, as in the design; stories without one follow.
+                    .sortedBy { it.imageUrl == null }
+                    .take(TOP_STORIES) }
             remote.value = RemoteParts(
                 weather = weather.await(),
                 nextUp = next.await(),
@@ -129,17 +132,21 @@ class HomeBriefViewModel @Inject constructor(
         }
     }
 
-    fun onLocationPermissionResult() {
+    /**
+     * Only a refusal hides the "Show local weather" button for good. A grant "only this time"
+     * runs out later, and the button should then come back.
+     */
+    fun onLocationPermissionResult(granted: Boolean) {
         viewModelScope.launch {
-            prompts.markLocationAsked()
+            if (!granted) prompts.markLocationAsked()
             val weather = loadWeather()
             remote.update { it.copy(weather = weather, hasLocationPermission = location.hasPermission()) }
         }
     }
 
-    fun onCalendarPermissionResult() {
+    fun onCalendarPermissionResult(granted: Boolean) {
         viewModelScope.launch {
-            prompts.markCalendarAsked()
+            if (!granted) prompts.markCalendarAsked()
             val next = loadNextUp()
             remote.update { it.copy(nextUp = next, hasCalendarPermission = calendar.hasPermission()) }
         }

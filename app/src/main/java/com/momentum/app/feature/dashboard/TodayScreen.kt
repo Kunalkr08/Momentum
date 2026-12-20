@@ -90,11 +90,11 @@ fun TodayScreen(
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { briefViewModel.keepLiveScoreFresh() }
     }
-    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        briefViewModel.onLocationPermissionResult()
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        briefViewModel.onLocationPermissionResult(granted)
     }
-    val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        briefViewModel.onCalendarPermissionResult()
+    val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        briefViewModel.onCalendarPermissionResult(granted)
     }
     var loggingHabit by remember { mutableStateOf<HabitTileUi?>(null) }
     val greeting = when (java.time.LocalTime.now().hour) {

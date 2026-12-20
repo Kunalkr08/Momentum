@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
+import android.os.CancellationSignal
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -14,7 +16,10 @@ import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A rough location for the weather brief, from fixes the phone already has. Nothing is tracked. */
 @Singleton
@@ -25,16 +30,39 @@ class CoarseLocationSource @Inject constructor(
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
-    /** The newest last-known fix from any provider, or null if there is none or no permission. */
+    /**
+     * The newest last-known fix from any provider. When the phone has none (just restarted, say),
+     * asks the network provider once for a current rough fix, giving up after a few seconds.
+     */
     @SuppressLint("MissingPermission")
-    suspend fun lastKnown(): Location? = withContext(Dispatchers.IO) {
-        if (!hasPermission()) return@withContext null
-        val manager = context.getSystemService(LocationManager::class.java) ?: return@withContext null
-        runCatching {
-            manager.getProviders(true)
-                .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
-                .maxByOrNull { it.time }
-        }.getOrNull()
+    suspend fun lastKnown(): Location? {
+        if (!hasPermission()) return null
+        val manager = context.getSystemService(LocationManager::class.java) ?: return null
+        val known = withContext(Dispatchers.IO) {
+            runCatching {
+                manager.getProviders(true)
+                    .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+                    .maxByOrNull { it.time }
+            }.getOrNull()
+        }
+        if (known != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return known
+        val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER)
+            .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) } ?: return null
+        return withTimeoutOrNull(CURRENT_FIX_TIMEOUT_MILLIS) {
+            suspendCancellableCoroutine { continuation ->
+                val cancel = CancellationSignal()
+                continuation.invokeOnCancellation { cancel.cancel() }
+                runCatching {
+                    manager.getCurrentLocation(provider, cancel, ContextCompat.getMainExecutor(context)) { location ->
+                        if (continuation.isActive) continuation.resume(location)
+                    }
+                }.onFailure { if (continuation.isActive) continuation.resume(null) }
+            }
+        }
+    }
+
+    private companion object {
+        const val CURRENT_FIX_TIMEOUT_MILLIS = 8_000L
     }
 }
 

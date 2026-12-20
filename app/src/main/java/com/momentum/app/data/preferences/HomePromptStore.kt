@@ -17,8 +17,8 @@ private val CALENDAR_ASKED = booleanPreferencesKey("calendar_asked")
 data class HomePrompts(val locationAsked: Boolean = false, val calendarAsked: Boolean = false)
 
 /**
- * Remembers whether Home already asked for location or calendar access, so a "No" is not asked again:
- * the section is hidden instead.
+ * Remembers whether the person said no to location or calendar access on Home, so they are not asked
+ * again: the section is hidden instead.
  */
 @Singleton
 class HomePromptStore @Inject constructor(

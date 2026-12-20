@@ -405,7 +405,7 @@ private fun StoryCard(story: NewsArticle, onOpen: (NewsArticle) -> Unit) {
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 3,
-                    minLines = 2,
+                    minLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
