@@ -62,7 +62,7 @@ import com.momentum.app.domain.model.DayCompletionState
 import com.momentum.app.domain.model.HabitFrequency
 import com.momentum.app.domain.model.HabitTrackingType
 import com.momentum.app.feature.insights.InsightsViewModel
-import com.momentum.app.feature.news.openArticle
+import com.momentum.app.feature.news.NewsViewModel.Companion.SCORES as NEWS_SCORES
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -74,6 +74,7 @@ fun TodayScreen(
     onOpenProfile: () -> Unit,
     onOpenFinance: () -> Unit,
     onOpenNews: (topic: String?) -> Unit,
+    onOpenArticle: (id: String) -> Unit,
     viewModel: TodayViewModel = hiltViewModel(),
     insightsViewModel: InsightsViewModel = hiltViewModel(),
     briefViewModel: HomeBriefViewModel = hiltViewModel(),
@@ -186,11 +187,11 @@ fun TodayScreen(
                 }
             }
         }
-        brief.liveMatch?.let { match ->
-            item(key = "live-${match.id}") {
-                LiveScoreSection(
-                    match = match,
-                    onOpen = { onOpenNews(match.sport.ifBlank { null }) },
+        if (!brief.scores.isEmpty) {
+            item(key = "scores") {
+                ScoresSection(
+                    board = brief.scores,
+                    onSeeAll = { onOpenNews(NEWS_SCORES) },
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
@@ -200,7 +201,7 @@ fun TodayScreen(
                 TopStoriesSection(
                     stories = brief.topStories,
                     onSeeAll = { onOpenNews(null) },
-                    onOpenStory = { story -> openArticle(context, story.url) },
+                    onOpenStory = { story -> onOpenArticle(story.id) },
                 )
             }
         }

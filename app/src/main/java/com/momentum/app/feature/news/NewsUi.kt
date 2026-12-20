@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
 import com.momentum.app.core.designsystem.theme.isMomentumDark
 import com.momentum.app.domain.model.NewsArticle
@@ -38,6 +40,11 @@ fun openArticle(context: Context, url: String) {
         }
     }
 }
+
+/** Corners of news cards: smaller than the app's other cards, so pictures keep more of their frame. */
+val NewsCardShape = RoundedCornerShape(18.dp)
+internal val NewsTileShape = RoundedCornerShape(16.dp)
+internal val NewsThumbShape = RoundedCornerShape(12.dp)
 
 /** "Source · 2h ago", leaving out whichever part is unknown. */
 fun NewsArticle.metaLine(now: Instant = Instant.now()): String =

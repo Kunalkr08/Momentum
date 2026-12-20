@@ -21,6 +21,7 @@ data class NewsArticleDto(
     val imageUrl: String? = null,
     val topic: String? = null,
     val publishedAt: String? = null,
+    val summary: String? = null,
 )
 
 data class NewsDto(
@@ -35,16 +36,21 @@ data class TeamScoreDto(
     val detail: String? = null,
 )
 
-data class LiveMatchDto(
+data class ScoreMatchDto(
     val id: String? = null,
     val sport: String? = null,
     val title: String? = null,
     val status: String? = null,
+    val state: String? = null,
+    val startsAt: String? = null,
+    val followed: Boolean? = null,
     val teams: List<TeamScoreDto>? = null,
 )
 
-data class LiveScoresDto(
-    val matches: List<LiveMatchDto>? = null,
+data class ScoresDto(
+    val live: List<ScoreMatchDto>? = null,
+    val recent: List<ScoreMatchDto>? = null,
+    val upcoming: List<ScoreMatchDto>? = null,
 )
 
 /** The backend's Home feed. These routes need no sign-in, so they go through a client without the account token. */
@@ -55,6 +61,6 @@ interface FeedApi {
     @GET("api/v1/news")
     suspend fun news(@Query("topic") topic: String): NewsDto
 
-    @GET("api/v1/scores/live")
-    suspend fun liveScores(): LiveScoresDto
+    @GET("api/v1/scores")
+    suspend fun scores(): ScoresDto
 }

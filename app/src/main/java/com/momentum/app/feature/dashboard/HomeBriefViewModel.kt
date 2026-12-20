@@ -7,9 +7,9 @@ import com.momentum.app.data.device.CalendarEventSource
 import com.momentum.app.data.device.CoarseLocationSource
 import com.momentum.app.data.preferences.HomePromptStore
 import com.momentum.app.domain.alarm.SnoozePolicy
-import com.momentum.app.domain.model.LiveMatch
 import com.momentum.app.domain.model.NewsArticle
 import com.momentum.app.domain.model.NewsTopic
+import com.momentum.app.domain.model.ScoreBoard
 import com.momentum.app.domain.model.WeatherBrief
 import com.momentum.app.domain.model.spentMinor
 import com.momentum.app.domain.repository.AlarmRepository
@@ -46,14 +46,15 @@ data class HomeBriefUiState(
     /** Calendar is not shared yet and has not been asked for: offer to show events. */
     val canAskForCalendar: Boolean = false,
     val spentYesterdayMinor: Long? = null,
-    val liveMatch: LiveMatch? = null,
+    /** Live, recent and upcoming matches; empty hides the Scores section. */
+    val scores: ScoreBoard = ScoreBoard.EMPTY,
     val topStories: List<NewsArticle> = emptyList(),
 )
 
 private data class RemoteParts(
     val weather: WeatherBrief? = null,
     val nextUp: NextUp? = null,
-    val liveMatch: LiveMatch? = null,
+    val scores: ScoreBoard = ScoreBoard.EMPTY,
     val topStories: List<NewsArticle> = emptyList(),
     val hasLocationPermission: Boolean = false,
     val hasCalendarPermission: Boolean = false,
@@ -91,7 +92,7 @@ class HomeBriefViewModel @Inject constructor(
             nextUp = parts.nextUp,
             canAskForCalendar = parts.nextUp == null && !parts.hasCalendarPermission && !asked.calendarAsked,
             spentYesterdayMinor = spent,
-            liveMatch = parts.liveMatch,
+            scores = parts.scores,
             topStories = parts.topStories,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeBriefUiState())
@@ -106,7 +107,7 @@ class HomeBriefViewModel @Inject constructor(
         viewModelScope.launch {
             val weather = async { loadWeather() }
             val next = async { loadNextUp() }
-            val live = async { feedRepository.liveMatches().getOrNull()?.firstOrNull() }
+            val scores = async { feedRepository.scores().getOrNull() ?: ScoreBoard.EMPTY }
             val stories = async { feedRepository.news(NewsTopic.FOR_YOU).getOrNull().orEmpty()
                     // Picture cards lead, as in the design; stories without one follow.
                     .sortedBy { it.imageUrl == null }
@@ -114,7 +115,7 @@ class HomeBriefViewModel @Inject constructor(
             remote.value = RemoteParts(
                 weather = weather.await(),
                 nextUp = next.await(),
-                liveMatch = live.await(),
+                scores = scores.await(),
                 topStories = stories.await(),
                 hasLocationPermission = location.hasPermission(),
                 hasCalendarPermission = calendar.hasPermission(),
@@ -126,9 +127,9 @@ class HomeBriefViewModel @Inject constructor(
     suspend fun keepLiveScoreFresh() {
         while (true) {
             delay(LIVE_REFRESH_MILLIS)
-            if (remote.value.liveMatch == null) continue
-            val match = feedRepository.liveMatches(forceRefresh = true).getOrNull() ?: continue
-            remote.update { it.copy(liveMatch = match.firstOrNull()) }
+            if (remote.value.scores.live.isEmpty()) continue
+            val scores = feedRepository.scores(forceRefresh = true).getOrNull() ?: continue
+            remote.update { it.copy(scores = scores) }
         }
     }
 

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -35,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -51,19 +51,21 @@ import com.momentum.app.core.designsystem.components.MomentumSurface
 import com.momentum.app.core.designsystem.theme.isMomentumDark
 import com.momentum.app.domain.model.NewsArticle
 import com.momentum.app.domain.model.NewsTopic
+import com.momentum.app.domain.model.ScoreMatch
+import com.momentum.app.core.designsystem.components.MomentumRowDivider
 
-private val CardShape = RoundedCornerShape(28.dp)
-private val TileShape = RoundedCornerShape(24.dp)
+private val CardShape = NewsCardShape
+private val TileShape = NewsTileShape
 private val HeroGreen = Color(0xFF0E2E21)
 
 @Composable
 fun NewsScreen(
     onBack: () -> Unit,
+    onOpenArticle: (id: String) -> Unit,
     viewModel: NewsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    val context = LocalContext.current
-    val open: (NewsArticle) -> Unit = { openArticle(context, it.url) }
+    val open: (NewsArticle) -> Unit = { onOpenArticle(it.id) }
     BackHandler(enabled = state.showingSaved) { viewModel.closeSavedView() }
 
     LazyColumn(
@@ -102,14 +104,27 @@ fun NewsScreen(
         }
 
         item {
+            // Start scrolled so the selected chip shows, e.g. "Scores" when opened from Home.
+            val chips = rememberLazyListState(
+                initialFirstVisibleItemIndex = if (state.showingScores) NewsTopic.entries.size else state.topic.ordinal,
+            )
             LazyRow(
+                state = chips,
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(NewsTopic.entries, key = { it.key }) { topic ->
-                    TopicChip(topic.label, selected = topic == state.topic, onClick = { viewModel.selectTopic(topic) })
+                    TopicChip(topic.label, selected = !state.showingScores && topic == state.topic, onClick = { viewModel.selectTopic(topic) })
+                }
+                item(key = NewsViewModel.SCORES) {
+                    TopicChip("Scores", selected = state.showingScores, onClick = viewModel::showScores)
                 }
             }
+        }
+
+        if (state.showingScores) {
+            scoreItems(state.scores, onRetry = viewModel::retryScores)
+            return@LazyColumn
         }
 
         val articles = state.articles
@@ -152,7 +167,7 @@ fun NewsScreen(
                 }
                 item {
                     Text(
-                        "Stories open on the publisher's site. Pictures come from each article.",
+                        "Tap a story for its summary; the full story is on the publisher's site. Pictures come from each article.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 24.dp),
@@ -189,6 +204,71 @@ private fun androidx.compose.foundation.lazy.LazyListScope.savedItems(
     } else {
         item { HeadlineList(state.saved, state.savedIds, onOpen = onOpen, onToggleSaved = onToggleSaved) }
     }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.scoreItems(scores: ScoresLoad, onRetry: () -> Unit) {
+    val board = scores.board
+    when {
+        board == null && scores.isLoading -> item {
+            Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        board == null -> item {
+            MessageCard("Couldn't load scores. Check your connection and try again.", actionLabel = "Try again", onAction = onRetry)
+        }
+        board.isEmpty -> item {
+            MessageCard("No matches to show right now. Check back later.", actionLabel = "Refresh", onAction = onRetry)
+        }
+        else -> {
+            scoreGroup("Live now", board.live) { match -> ScoreCardContent(match) }
+            scoreGroup("Results", board.recent) { match -> ScoreCardContent(match) }
+            if (board.upcoming.isNotEmpty()) {
+                item(key = "upcoming") {
+                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ScoreGroupTitle("Coming up")
+                        MomentumSurface(modifier = Modifier.fillMaxWidth(), shape = CardShape) {
+                            Column {
+                                board.upcoming.forEachIndexed { index, match ->
+                                    UpcomingRow(match)
+                                    if (index < board.upcoming.lastIndex) MomentumRowDivider(startInset = 18.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Text(
+                    "Cricket scores from CricketData. Live scores update every few minutes while your team plays.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.scoreGroup(
+    title: String,
+    matches: List<ScoreMatch>,
+    content: @Composable (ScoreMatch) -> Unit,
+) {
+    if (matches.isEmpty()) return
+    item(key = "title-$title") { ScoreGroupTitle(title, Modifier.padding(horizontal = 16.dp)) }
+    matches.forEach { match ->
+        item(key = "$title-${match.id}") {
+            MomentumSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = CardShape) {
+                content(match)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScoreGroupTitle(title: String, modifier: Modifier = Modifier) {
+    Text(title, style = MaterialTheme.typography.titleLarge, modifier = modifier.padding(horizontal = 6.dp))
 }
 
 @Composable
@@ -322,7 +402,7 @@ private fun HeadlineList(
             articles.forEach { article ->
                 Surface(
                     onClick = { onOpen(article) },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = Color.Transparent,
                 ) {
                     Row(
@@ -330,7 +410,7 @@ private fun HeadlineList(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        ArticleImage(article, Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)), compactLabel = true)
+                        ArticleImage(article, Modifier.size(64.dp).clip(NewsThumbShape), compactLabel = true)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 article.title,

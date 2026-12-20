@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.momentum.app.domain.model.NewsArticle
 import com.momentum.app.domain.model.NewsTopic
+import com.momentum.app.domain.model.ScoreBoard
 import com.momentum.app.domain.repository.FeedRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -24,9 +25,14 @@ data class NewsUiState(
     val error: String? = null,
     val showingSaved: Boolean = false,
     val saved: List<NewsArticle> = emptyList(),
+    val showingScores: Boolean = false,
+    val scores: ScoresLoad = ScoresLoad(),
 ) {
     val savedIds: Set<String> get() = saved.mapTo(HashSet()) { it.id }
 }
+
+/** The Scores tab: [board] is null until loaded, and stays null if loading failed. */
+data class ScoresLoad(val board: ScoreBoard? = null, val isLoading: Boolean = true)
 
 private data class TopicLoad(
     val topic: NewsTopic,
@@ -40,13 +46,21 @@ class NewsViewModel @Inject constructor(
     private val repository: FeedRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-    private val load = MutableStateFlow(
-        TopicLoad(NewsTopic.fromKey(savedStateHandle.get<String>(TOPIC_ARG)) ?: NewsTopic.FOR_YOU),
-    )
+    private val initialArg = savedStateHandle.get<String>(TOPIC_ARG)
+    private val load = MutableStateFlow(TopicLoad(NewsTopic.fromKey(initialArg) ?: NewsTopic.FOR_YOU))
     private val showingSaved = MutableStateFlow(false)
+    private val showingScores = MutableStateFlow(initialArg == SCORES)
+    private val scores = MutableStateFlow(ScoresLoad())
     private var loadJob: Job? = null
+    private var scoresJob: Job? = null
 
-    val state: StateFlow<NewsUiState> = combine(load, showingSaved, repository.observeSaved()) { load, savedView, saved ->
+    val state: StateFlow<NewsUiState> = combine(
+        load,
+        showingSaved,
+        repository.observeSaved(),
+        showingScores,
+        scores,
+    ) { load, savedView, saved, scoresView, scores ->
         NewsUiState(
             topic = load.topic,
             articles = load.articles,
@@ -54,15 +68,40 @@ class NewsViewModel @Inject constructor(
             error = load.error,
             showingSaved = savedView,
             saved = saved,
+            showingScores = scoresView,
+            scores = scores,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NewsUiState(topic = load.value.topic))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        NewsUiState(topic = load.value.topic, showingScores = showingScores.value),
+    )
 
     init {
         fetch(load.value.topic, forceRefresh = false)
+        if (showingScores.value) fetchScores(forceRefresh = false)
+    }
+
+    fun showScores() {
+        showingSaved.value = false
+        showingScores.value = true
+        if (scores.value.board == null || !scores.value.isLoading) fetchScores(forceRefresh = false)
+    }
+
+    fun retryScores() = fetchScores(forceRefresh = true)
+
+    private fun fetchScores(forceRefresh: Boolean) {
+        scoresJob?.cancel()
+        scores.update { it.copy(isLoading = true) }
+        scoresJob = viewModelScope.launch {
+            val board = repository.scores(forceRefresh).getOrNull()
+            scores.value = ScoresLoad(board ?: scores.value.board, isLoading = false)
+        }
     }
 
     fun selectTopic(topic: NewsTopic) {
         showingSaved.value = false
+        showingScores.value = false
         if (topic == load.value.topic && load.value.error == null && !load.value.isLoading) return
         fetch(topic, forceRefresh = false)
     }
@@ -97,5 +136,8 @@ class NewsViewModel @Inject constructor(
 
     companion object {
         const val TOPIC_ARG = "topic"
+
+        /** The [TOPIC_ARG] value that opens the Scores tab. */
+        const val SCORES = "scores"
     }
 }

@@ -2,6 +2,7 @@ package com.momentum.app.feature.dashboard
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,11 +57,15 @@ import com.momentum.app.core.designsystem.components.MomentumProgressRing
 import com.momentum.app.core.designsystem.components.MomentumSurface
 import com.momentum.app.core.designsystem.components.SectionHeader
 import com.momentum.app.core.format.formatRupees
-import com.momentum.app.domain.model.LiveMatch
+import com.momentum.app.domain.model.ScoreBoard
+import com.momentum.app.core.designsystem.components.MomentumRowDivider
+import com.momentum.app.feature.news.LiveBadge
+import com.momentum.app.feature.news.ScoreCardContent
+import com.momentum.app.feature.news.UpcomingRow
 import com.momentum.app.domain.model.NewsArticle
-import com.momentum.app.domain.model.TeamScore
 import com.momentum.app.domain.model.WeatherBrief
 import com.momentum.app.feature.news.ArticleImage
+import com.momentum.app.feature.news.NewsCardShape
 import com.momentum.app.feature.news.metaLine
 import com.momentum.app.feature.news.topicColor
 import com.momentum.app.feature.news.topicLabel
@@ -280,87 +285,29 @@ private fun weatherIcon(code: Int?, isDay: Boolean): Pair<ImageVector, Color> = 
 }
 
 @Composable
-internal fun LiveScoreSection(match: LiveMatch, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ScoresSection(board: ScoreBoard, onSeeAll: () -> Unit, modifier: Modifier = Modifier) {
+    val main = board.live.firstOrNull() ?: board.recent.firstOrNull()
+    val next = board.upcoming.firstOrNull()
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Live now", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(8.dp).background(Color(0xFFE5484D), CircleShape))
-                Text("LIVE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-            }
-        }
-        MomentumSurface(modifier = Modifier.fillMaxWidth(), shape = HomeCardShape, onClick = onOpen) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(if (board.live.isNotEmpty()) "Live now" else "Scores", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            if (board.live.isNotEmpty()) {
+                LiveBadge()
+            } else {
                 Text(
-                    listOf(match.title.ifBlank { match.sport.replaceFirstChar { it.uppercase() } }, "Your team").joinToString(" · "),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "See all",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable(onClick = onSeeAll).padding(vertical = 4.dp),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TeamSide(match.teams[0], alignEnd = false, emphasized = true, modifier = Modifier.weight(1f))
-                    Text("vs", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TeamSide(match.teams[1], alignEnd = true, emphasized = false, modifier = Modifier.weight(1f))
-                }
-                if (match.status.isNotBlank()) {
-                    Text(
-                        match.status,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.background, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    )
-                }
             }
         }
-    }
-}
-
-@Composable
-private fun TeamSide(team: TeamScore, alignEnd: Boolean, emphasized: Boolean, modifier: Modifier) {
-    val badge: @Composable () -> Unit = {
-        Box(
-            Modifier.size(40.dp).background(
-                if (emphasized) Color(0xFFDDEFFF) else Color(0xFFFFF1C7),
-                CircleShape,
-            ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                team.shortName.take(4),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (emphasized) Color(0xFF14548F) else Color(0xFF7A5200),
-            )
-        }
-    }
-    val numbers: @Composable () -> Unit = {
-        Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
-            Text(
-                team.score ?: "Yet to bat",
-                fontSize = if (team.score != null) 20.sp else 14.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (emphasized) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            team.detail?.let {
-                Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, textAlign = if (alignEnd) TextAlign.End else TextAlign.Start)
+        MomentumSurface(modifier = Modifier.fillMaxWidth(), shape = HomeCardShape, onClick = onSeeAll) {
+            Column {
+                if (main != null) ScoreCardContent(main)
+                if (main != null && next != null) MomentumRowDivider(startInset = 18.dp)
+                if (next != null) UpcomingRow(next, label = "Next")
             }
-        }
-    }
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp, if (alignEnd) Alignment.End else Alignment.Start),
-    ) {
-        if (alignEnd) {
-            numbers()
-            badge()
-        } else {
-            badge()
-            numbers()
         }
     }
 }
@@ -389,7 +336,7 @@ internal fun TopStoriesSection(
 
 @Composable
 private fun StoryCard(story: NewsArticle, onOpen: (NewsArticle) -> Unit) {
-    MomentumSurface(modifier = Modifier.width(250.dp), shape = RoundedCornerShape(24.dp), onClick = { onOpen(story) }) {
+    MomentumSurface(modifier = Modifier.width(250.dp), shape = NewsCardShape, onClick = { onOpen(story) }) {
         Column {
             ArticleImage(story, Modifier.fillMaxWidth().height(140.dp))
             Column(

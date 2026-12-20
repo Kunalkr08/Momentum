@@ -25,7 +25,10 @@ enum class NewsTopic(val key: String, val label: String) {
     }
 }
 
-/** A headline that opens on the publisher's site. The app never keeps an article's text. */
+/**
+ * A headline. [summary] is the short description the news provider publishes for it (a sentence or
+ * two), shown in the app; the full story stays on the publisher's site at [url].
+ */
 data class NewsArticle(
     val id: String,
     val title: String,
@@ -34,6 +37,7 @@ data class NewsArticle(
     val imageUrl: String?,
     val topic: NewsTopic?,
     val publishedAt: Instant?,
+    val summary: String? = null,
 )
 
 data class TeamScore(
@@ -43,10 +47,29 @@ data class TeamScore(
     val detail: String?,
 )
 
-data class LiveMatch(
+enum class MatchState { LIVE, RESULT, UPCOMING }
+
+/** A match in play, just finished or still to come. [followed] marks one of the followed teams. */
+data class ScoreMatch(
     val id: String,
     val sport: String,
     val title: String,
     val status: String,
+    val state: MatchState,
+    val startsAt: Instant?,
+    val followed: Boolean,
     val teams: List<TeamScore>,
 )
+
+/** Live matches, recent results and upcoming fixtures, followed teams first in each. */
+data class ScoreBoard(
+    val live: List<ScoreMatch>,
+    val recent: List<ScoreMatch>,
+    val upcoming: List<ScoreMatch>,
+) {
+    val isEmpty: Boolean get() = live.isEmpty() && recent.isEmpty() && upcoming.isEmpty()
+
+    companion object {
+        val EMPTY = ScoreBoard(emptyList(), emptyList(), emptyList())
+    }
+}

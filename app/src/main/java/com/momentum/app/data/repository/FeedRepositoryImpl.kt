@@ -7,11 +7,13 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.momentum.app.data.remote.FeedApi
-import com.momentum.app.data.remote.LiveMatchDto
 import com.momentum.app.data.remote.NewsArticleDto
-import com.momentum.app.domain.model.LiveMatch
+import com.momentum.app.data.remote.ScoreMatchDto
+import com.momentum.app.domain.model.MatchState
 import com.momentum.app.domain.model.NewsArticle
 import com.momentum.app.domain.model.NewsTopic
+import com.momentum.app.domain.model.ScoreBoard
+import com.momentum.app.domain.model.ScoreMatch
 import com.momentum.app.domain.model.TeamScore
 import com.momentum.app.domain.model.WeatherBrief
 import com.momentum.app.domain.repository.FeedRepository
@@ -23,12 +25,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.savedNewsStore by preferencesDataStore(name = "saved_news")
 private val SAVED_ARTICLES = stringPreferencesKey("saved_articles")
 
-/** What is stored for a saved story: its headline and link, never its text. */
+/** What is stored for a saved story: its headline, link and the provider's short summary, never its text. */
 private data class SavedArticleRecord(
     val id: String = "",
     val title: String = "",
@@ -37,6 +40,7 @@ private data class SavedArticleRecord(
     val imageUrl: String? = null,
     val topic: String? = null,
     val publishedAtMillis: Long? = null,
+    val summary: String? = null,
 )
 
 @Singleton
@@ -49,7 +53,7 @@ class FeedRepositoryImpl @Inject constructor(
 
     private val briefCache = ConcurrentHashMap<String, Cached<WeatherBrief>>()
     private val newsCache = ConcurrentHashMap<NewsTopic, Cached<List<NewsArticle>>>()
-    @Volatile private var scoresCache: Cached<List<LiveMatch>>? = null
+    @Volatile private var scoresCache: Cached<ScoreBoard>? = null
 
     override suspend fun brief(latitude: Double, longitude: Double, forceRefresh: Boolean): Result<WeatherBrief> {
         val key = String.format(Locale.ROOT, "%.1f,%.1f", latitude, longitude)
@@ -75,13 +79,21 @@ class FeedRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun liveMatches(forceRefresh: Boolean): Result<List<LiveMatch>> {
+    override suspend fun scores(forceRefresh: Boolean): Result<ScoreBoard> {
         scoresCache?.takeIf { !forceRefresh && it.isFresh(SCORES_TTL_MILLIS) }?.let { return Result.success(it.value) }
         return load {
-            api.liveScores().matches.orEmpty().mapNotNull { it.toMatch() }
-                .also { scoresCache = Cached(it, now()) }
+            val dto = api.scores()
+            ScoreBoard(
+                live = dto.live.orEmpty().mapNotNull { it.toMatch() },
+                recent = dto.recent.orEmpty().mapNotNull { it.toMatch() },
+                upcoming = dto.upcoming.orEmpty().mapNotNull { it.toMatch() },
+            ).also { scoresCache = Cached(it, now()) }
         }
     }
+
+    override suspend fun article(id: String): NewsArticle? =
+        newsCache.values.asSequence().flatMap { it.value }.firstOrNull { it.id == id }
+            ?: observeSaved().first().firstOrNull { it.id == id }
 
     override fun observeSaved(): Flow<List<NewsArticle>> =
         context.savedNewsStore.data.map { preferences -> decode(preferences[SAVED_ARTICLES]).map { it.toArticle() } }
@@ -126,16 +138,32 @@ class FeedRepositoryImpl @Inject constructor(
             imageUrl = imageUrl?.trim()?.takeIf { it.isWebLink() },
             topic = NewsTopic.fromKey(topic),
             publishedAt = publishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
+            summary = summary?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
-    private fun LiveMatchDto.toMatch(): LiveMatch? {
+    private fun ScoreMatchDto.toMatch(): ScoreMatch? {
         val teams = teams.orEmpty().mapNotNull { team ->
             val name = team.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             TeamScore(name, team.shortName?.takeIf { it.isNotBlank() } ?: name.take(3).uppercase(), team.score, team.detail)
         }
         if (teams.size < 2) return null
-        return LiveMatch(id.orEmpty(), sport.orEmpty(), title.orEmpty(), status.orEmpty(), teams)
+        val matchState = when (state) {
+            "live" -> MatchState.LIVE
+            "result" -> MatchState.RESULT
+            "upcoming" -> MatchState.UPCOMING
+            else -> return null
+        }
+        return ScoreMatch(
+            id = id.orEmpty(),
+            sport = sport.orEmpty(),
+            title = title.orEmpty(),
+            status = status.orEmpty(),
+            state = matchState,
+            startsAt = startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
+            followed = followed == true,
+            teams = teams,
+        )
     }
 
     private fun NewsArticle.toRecord() = SavedArticleRecord(
@@ -146,6 +174,7 @@ class FeedRepositoryImpl @Inject constructor(
         imageUrl = imageUrl,
         topic = topic?.key,
         publishedAtMillis = publishedAt?.toEpochMilli(),
+        summary = summary,
     )
 
     private fun SavedArticleRecord.toArticle() = NewsArticle(
@@ -156,6 +185,7 @@ class FeedRepositoryImpl @Inject constructor(
         imageUrl = imageUrl,
         topic = NewsTopic.fromKey(topic),
         publishedAt = publishedAtMillis?.let(Instant::ofEpochMilli),
+        summary = summary,
     )
 
     private fun String.isWebLink() = startsWith("https://") || startsWith("http://")
