@@ -97,3 +97,24 @@ fun FinanceTransaction.metaLine(time: String? = null): String = buildList {
 }.joinToString(" · ")
 
 val FinanceTransaction.isIncome: Boolean get() = type == FinanceTransactionType.INCOME
+
+/** Why the Money screen asks for a statement, if it does. */
+sealed interface ImportReminder {
+    /** Nothing imported yet. */
+    data object NoStatement : ImportReminder
+
+    /** The newest statement ends on [end]; days from [fillFrom] have no bank data. */
+    data class Behind(val end: LocalDate, val fillFrom: LocalDate) : ImportReminder
+}
+
+/**
+ * Shown under the summary when the newest statement stops before today. Hidden when it covers
+ * today, for a past month it fully covers, and for months after today.
+ */
+fun importReminder(month: YearMonth, statementEnd: LocalDate?, today: LocalDate): ImportReminder? = when {
+    statementEnd == null -> ImportReminder.NoStatement
+    !statementEnd.isBefore(today) -> null
+    month.atDay(1).isAfter(today) -> null
+    !month.atEndOfMonth().isAfter(statementEnd) -> null
+    else -> ImportReminder.Behind(end = statementEnd, fillFrom = statementEnd.plusDays(1))
+}

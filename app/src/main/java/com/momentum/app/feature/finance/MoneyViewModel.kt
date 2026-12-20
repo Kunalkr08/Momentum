@@ -36,6 +36,7 @@ data class MoneyState(
     val error: String? = null,
 ) {
     val selectedDay: MoneyDay? get() = days.firstOrNull { it.date == selectedDate }
+    val importReminder: ImportReminder? get() = importReminder(month, statementEnd, today)
 }
 
 @HiltViewModel

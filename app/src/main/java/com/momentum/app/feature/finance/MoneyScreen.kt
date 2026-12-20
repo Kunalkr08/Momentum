@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,7 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -95,7 +95,7 @@ fun MoneyScreen(
 
     Box(Modifier.fillMaxSize().background(colors.page)) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
@@ -103,6 +103,7 @@ fun MoneyScreen(
                     state = state,
                     onPrevious = { viewModel.changeMonth(-1) },
                     onNext = { viewModel.changeMonth(1) },
+                    onImport = onImportStatement,
                     onAddPayment = onAddPayment,
                     onOpenBudgets = onOpenBudgets,
                     onOpenCategories = onOpenCategories,
@@ -118,17 +119,14 @@ fun MoneyScreen(
                 state.error != null -> item { Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error) }
                 else -> {
                     item { HeroCard(state) }
+                    state.importReminder?.let { reminder ->
+                        item { ImportReminderCard(reminder, state.today, onImport = onImportStatement) }
+                    }
                     item { DayByDayCard(state = state, onSelect = viewModel::selectDate) }
-                    item { SelectedDay(state = state, onOpenPayment = onOpenPayment, onImport = onImportStatement) }
+                    item { SelectedDay(state = state, onOpenPayment = onOpenPayment) }
                 }
             }
         }
-        BlackPill(
-            text = "Import statement",
-            icon = Icons.Outlined.FileUpload,
-            onClick = onImportStatement,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
-        )
     }
 }
 
@@ -137,6 +135,7 @@ private fun MoneyHeader(
     state: MoneyState,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onImport: () -> Unit,
     onAddPayment: () -> Unit,
     onOpenBudgets: () -> Unit,
     onOpenCategories: () -> Unit,
@@ -162,6 +161,7 @@ private fun MoneyHeader(
                     Icon(Icons.Outlined.MoreHoriz, contentDescription = "More", tint = colors.ink)
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    MenuItem("Import statement", Icons.Outlined.FileUpload) { menuOpen = false; onImport() }
                     MenuItem("Add payment by hand", Icons.Outlined.Add) { menuOpen = false; onAddPayment() }
                     MenuItem("Budgets", Icons.Outlined.PieChart) { menuOpen = false; onOpenBudgets() }
                     MenuItem("Categories", Icons.Outlined.Category) { menuOpen = false; onOpenCategories() }
@@ -396,8 +396,51 @@ private fun DayCell(day: MoneyDay, selected: Boolean, noData: Boolean, onClick: 
     }
 }
 
+/** The slim "statement ends …" card under the summary; the whole card opens the import. */
 @Composable
-private fun SelectedDay(state: MoneyState, onOpenPayment: (String) -> Unit, onImport: () -> Unit) {
+private fun ImportReminderCard(reminder: ImportReminder, today: LocalDate, onImport: () -> Unit) {
+    val colors = moneyColors
+    val dayMonth = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+    val (title, subtitle) = when (reminder) {
+        ImportReminder.NoStatement -> "No statement yet" to "Import your bank statement to fill your calendar"
+        is ImportReminder.Behind -> "Statement ends ${reminder.end.format(dayMonth)}" to
+            if (reminder.fillFrom == today) {
+                "Import a newer one to fill in today"
+            } else {
+                "Import a newer one to fill ${reminder.fillFrom.format(dayMonth)} onwards"
+            }
+    }
+    Surface(
+        onClick = onImport,
+        shape = RoundedCornerShape(22.dp),
+        color = colors.card,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.ink)
+                Text(subtitle, fontSize = 12.sp, color = colors.muted)
+            }
+            Box(
+                Modifier
+                    .height(40.dp)
+                    .clip(MoneyShapes.pill)
+                    .background(colors.cta)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Import", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.onCta, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedDay(state: MoneyState, onOpenPayment: (String) -> Unit) {
     val colors = moneyColors
     val date = state.selectedDate
     val day = state.selectedDay
@@ -430,20 +473,11 @@ private fun SelectedDay(state: MoneyState, onOpenPayment: (String) -> Unit, onIm
         MoneyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(vertical = 6.dp)) {
             if (state.dayPayments.isEmpty()) {
                 Text(
-                    if (state.account == null) {
-                        "Import your bank statement to see each day's payments."
-                    } else {
-                        "No payments on this day."
-                    },
+                    if (state.account == null) "No payments yet." else "No payments on this day.",
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.muted,
                 )
-                if (state.account == null) {
-                    TextButton(onClick = onImport, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)) {
-                        Text("Import statement", color = colors.green, fontWeight = FontWeight.Bold)
-                    }
-                }
             } else {
                 state.dayPayments.forEach { payment -> PaymentRow(payment, onClick = { onOpenPayment(payment.id) }) }
             }
@@ -505,7 +539,7 @@ private fun MoneyHeaderNarrowPreview() {
                     account = com.momentum.app.domain.model.ImportedAccount("Bank of India", "3107", 0L),
                     isLoading = false,
                 ),
-                onPrevious = {}, onNext = {}, onAddPayment = {}, onOpenBudgets = {}, onOpenCategories = {}, onOpenTrends = {},
+                onPrevious = {}, onNext = {}, onImport = {}, onAddPayment = {}, onOpenBudgets = {}, onOpenCategories = {}, onOpenTrends = {},
             )
         }
         HeroCard(
@@ -515,5 +549,16 @@ private fun MoneyHeaderNarrowPreview() {
                 isLoading = false,
             ),
         )
+    }
+}
+
+@Preview(name = "Import reminder states", widthDp = 360, showBackground = true)
+@Composable
+private fun ImportReminderPreview() {
+    val today = LocalDate.of(2026, 12, 20)
+    Column(Modifier.background(moneyColors.page).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ImportReminderCard(ImportReminder.NoStatement, today) {}
+        ImportReminderCard(ImportReminder.Behind(LocalDate.of(2026, 12, 18), LocalDate.of(2026, 12, 19)), today) {}
+        ImportReminderCard(ImportReminder.Behind(LocalDate.of(2026, 12, 19), today), today) {}
     }
 }
