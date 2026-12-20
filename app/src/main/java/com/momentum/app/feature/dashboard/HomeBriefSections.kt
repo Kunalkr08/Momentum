@@ -185,7 +185,7 @@ private fun WeatherNow(weather: WeatherBrief) {
                 weather.airQualityLabel?.let { "Air quality: ${it.lowercase()}" },
             )
             if (details.isNotEmpty()) {
-                Text(details.joinToString(" · "), fontSize = 12.sp, color = Brief.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(details.joinToString(" · "), fontSize = 12.sp, lineHeight = 16.sp, color = Brief.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

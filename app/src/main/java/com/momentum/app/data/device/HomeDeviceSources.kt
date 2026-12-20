@@ -46,17 +46,28 @@ class CoarseLocationSource @Inject constructor(
             }.getOrNull()
         }
         if (known != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return known
-        val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER)
-            .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) } ?: return null
+        val providers = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+            .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+        if (providers.isEmpty()) return null
+        // Ask every enabled provider at once and keep the first fix: which one answers first
+        // differs between phones (and the emulator only answers on GPS).
         return withTimeoutOrNull(CURRENT_FIX_TIMEOUT_MILLIS) {
             suspendCancellableCoroutine { continuation ->
                 val cancel = CancellationSignal()
                 continuation.invokeOnCancellation { cancel.cancel() }
-                runCatching {
-                    manager.getCurrentLocation(provider, cancel, ContextCompat.getMainExecutor(context)) { location ->
-                        if (continuation.isActive) continuation.resume(location)
+                var unanswered = providers.size
+                val onResult: (Location?) -> Unit = { location ->
+                    unanswered--
+                    if (continuation.isActive && (location != null || unanswered == 0)) {
+                        cancel.cancel()
+                        continuation.resume(location)
                     }
-                }.onFailure { if (continuation.isActive) continuation.resume(null) }
+                }
+                providers.forEach { provider ->
+                    runCatching {
+                        manager.getCurrentLocation(provider, cancel, ContextCompat.getMainExecutor(context), onResult)
+                    }.onFailure { onResult(null) }
+                }
             }
         }
     }
