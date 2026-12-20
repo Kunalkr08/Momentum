@@ -1,5 +1,8 @@
 package com.momentum.app.feature.finance
 
+import com.momentum.app.core.format.formatRupees
+import com.momentum.app.core.format.parseRupeesToMinor
+import com.momentum.app.domain.model.spentMinor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -299,7 +302,7 @@ fun FinanceBudgetsScreen(
     val state by viewModel.state.collectAsState()
     val expenseCategories = state.categories.filter { it.transactionType == FinanceTransactionType.EXPENSE }
     val budgetTotal = state.budgets.sumOf { it.limitMinor }
-    val spentTotal = state.transactions.filter { it.type == FinanceTransactionType.EXPENSE }.sumOf { it.amountMinor }
+    val spentTotal = state.transactions.spentMinor()
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
@@ -342,9 +345,7 @@ fun FinanceBudgetsScreen(
         val budgetByCategory = state.budgets.associateBy { it.categoryId }
         expenseCategories.forEach { category ->
             val budget = budgetByCategory[category.id]
-            val spent = state.transactions
-                .filter { it.type == FinanceTransactionType.EXPENSE && it.categoryId == category.id }
-                .sumOf { it.amountMinor }
+            val spent = state.transactions.filter { it.categoryId == category.id }.spentMinor()
             val progress = if (budget == null || budget.limitMinor == 0L) 0f else spent.toFloat() / budget.limitMinor
             item(key = category.id) {
                 Card(
@@ -540,8 +541,9 @@ fun FinanceAnalyticsScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    val expenses = state.transactions.filter { it.type == FinanceTransactionType.EXPENSE }
-    val income = state.transactions.filter { it.type == FinanceTransactionType.INCOME }
+    val counted = state.transactions.filterNot { it.hiddenFromTotals }
+    val expenses = counted.filter { it.type == FinanceTransactionType.EXPENSE }
+    val income = counted.filter { it.type == FinanceTransactionType.INCOME }
     val expenseTotal = expenses.sumOf { it.amountMinor }
     val incomeTotal = income.sumOf { it.amountMinor }
     val spendingByCategory = expenses.groupBy { it.categoryId }

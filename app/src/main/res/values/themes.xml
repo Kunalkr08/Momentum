@@ -4,6 +4,10 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+    <style name="Theme.Momentum.Ringing" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/momentum_alarm_ringing_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
     <style name="Theme.Momentum.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/momentum_splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_momentum</item>
