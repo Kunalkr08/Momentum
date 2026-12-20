@@ -1,5 +1,6 @@
 package com.momentum.app
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -44,6 +45,11 @@ import com.momentum.app.feature.habits.HabitEditorScreen
 import com.momentum.app.feature.habits.HabitsScreen
 import com.momentum.app.feature.insights.ProgressScreen
 import com.momentum.app.feature.journal.JournalScreen
+import com.momentum.app.feature.news.ArticleScreen
+import com.momentum.app.feature.news.ArticleViewModel
+import com.momentum.app.feature.news.MatchScreen
+import com.momentum.app.feature.news.MatchViewModel
+import com.momentum.app.feature.news.NewsScreen
 import com.momentum.app.feature.onboarding.OnboardingScreen
 import com.momentum.app.feature.profile.ProfileScreen
 import com.momentum.app.feature.profile.PreferencesViewModel
@@ -76,6 +82,9 @@ private object MomentumRoutes {
     const val WeeklyReview = "weekly-review"
     const val Journal = "journal"
     const val Activity = "activity"
+    const val News = "news?topic={topic}"
+    const val Article = "article/{id}"
+    const val Match = "match/{id}"
     const val NewHabit = "habit/new"
     const val HabitDetails = "habit/{habitId}"
     const val EditHabit = "habit/edit/{habitId}"
@@ -215,8 +224,38 @@ fun MomentumApp(
                     onOpenHabits = { navigateToMain(MomentumRoutes.Habits) },
                     onOpenProfile = { navController.navigate(MomentumRoutes.Profile) },
                     onOpenFinance = { navigateToMain(MomentumRoutes.Finance) },
-                    onOpenActivity = { navController.navigate(MomentumRoutes.Activity) },
+                    onOpenNews = { topic -> navController.navigate(if (topic == null) "news" else "news?topic=$topic") },
+                    onOpenArticle = { id -> navController.navigate("article/${Uri.encode(id)}") },
+                    onOpenMatch = { id -> navController.navigate("match/${Uri.encode(id)}") },
                 )
+            }
+            composable(
+                route = MomentumRoutes.News,
+                arguments = listOf(
+                    navArgument("topic") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) {
+                NewsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenArticle = { id -> navController.navigate("article/${Uri.encode(id)}") },
+                    onOpenMatch = { id -> navController.navigate("match/${Uri.encode(id)}") },
+                )
+            }
+            composable(
+                route = MomentumRoutes.Match,
+                arguments = listOf(navArgument(MatchViewModel.ID_ARG) { type = NavType.StringType }),
+            ) {
+                MatchScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = MomentumRoutes.Article,
+                arguments = listOf(navArgument(ArticleViewModel.ID_ARG) { type = NavType.StringType }),
+            ) {
+                ArticleScreen(onBack = { navController.popBackStack() })
             }
             composable(MomentumRoutes.Activity) {
                 ActivityDashboardScreen(onBack = { navController.popBackStack() })

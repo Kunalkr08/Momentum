@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Home's morning brief: local weather (asked for only when the person taps to show it). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Home's "Next up" tile: today's next calendar event (asked for only when the person taps to show it). -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Scheduled alarms: exact ring times, full-screen ringing, sound and vibration. -->
@@ -17,6 +21,10 @@
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <queries>
+        <!-- Opens news stories in a Custom Tab when a browser supports one. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
         <package android:name="com.google.android.apps.healthdata" />
         <!-- Lets the password saver show an app's real name (e.g. "Demo Shop") for logins it saves. -->
         <intent>
