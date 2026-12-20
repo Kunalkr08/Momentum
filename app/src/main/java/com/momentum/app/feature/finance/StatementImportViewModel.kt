@@ -78,6 +78,15 @@ class StatementImportViewModel @Inject constructor(
                 _state.update { it.copy(isReading = false, preview = null, error = "Momentum couldn't read this file.") }
             } catch (exception: SecurityException) {
                 _state.update { it.copy(isReading = false, preview = null, error = "Momentum wasn't allowed to open this file.") }
+            } catch (exception: RuntimeException) {
+                // A damaged or unusual spreadsheet: say so rather than crash.
+                _state.update {
+                    it.copy(
+                        isReading = false,
+                        preview = null,
+                        error = "Momentum couldn't read this file. Open it in Excel or Google Sheets and save it as .xlsx or .csv.",
+                    )
+                }
             }
         }
     }

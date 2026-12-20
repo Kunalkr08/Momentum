@@ -9,7 +9,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.momentum.app.domain.repository.FinanceRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.nio.charset.Charset
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -41,15 +40,19 @@ class StatementImporter @Inject constructor(
             if (data.size > MAX_FILE_BYTES) throw StatementFormatException("This file is too large for a bank statement.")
             data
         } ?: throw StatementFormatException("Momentum couldn't open this file.")
-        val fileName = displayName(uri) ?: "statement.csv"
-        preview(decode(bytes), fileName, mapping)
+        val fileName = displayName(uri) ?: "statement"
+        preview(StatementFile.read(bytes), fileName, mapping)
     }
 
-    /** Parses [text]; uses the user's remembered column choice for this bank when there is one. */
-    suspend fun preview(text: String, fileName: String, mapping: ColumnMapping? = null): StatementPreview {
-        val first = StatementParser.parse(text, fileName, mapping)
+    /** Parses [text] as CSV. */
+    suspend fun preview(text: String, fileName: String, mapping: ColumnMapping? = null): StatementPreview =
+        preview(StatementFile.Contents(StatementFileType.CSV, listOf(CsvTable.read(text))), fileName, mapping)
+
+    /** Parses a read file; uses the user's remembered column choice for this bank when there is one. */
+    suspend fun preview(contents: StatementFile.Contents, fileName: String, mapping: ColumnMapping? = null): StatementPreview {
+        val first = StatementParser.parse(contents, fileName, mapping)
         val statement = if (mapping == null) {
-            rememberedMapping(first)?.let { saved -> runCatching { StatementParser.parse(text, fileName, saved) }.getOrNull() }
+            rememberedMapping(first)?.let { saved -> runCatching { StatementParser.parse(contents, fileName, saved) }.getOrNull() }
                 ?: first
         } else {
             rememberMapping(first, mapping)
@@ -94,13 +97,6 @@ class StatementImporter @Inject constructor(
 
     companion object {
         const val MAX_FILE_BYTES = 10 * 1024 * 1024
-
-        /** UTF-8 if the bytes are valid UTF-8, else Windows-1252 (what Excel often saves). */
-        fun decode(bytes: ByteArray): String {
-            val decoder = Charsets.UTF_8.newDecoder()
-            return runCatching { decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString() }
-                .getOrElse { String(bytes, Charset.forName("windows-1252")) }
-        }
 
         fun encodeMapping(m: ColumnMapping): String =
             listOf(m.date, m.narration, m.debit, m.credit, m.amount, m.drCr, m.balance, m.reference).joinToString(",")

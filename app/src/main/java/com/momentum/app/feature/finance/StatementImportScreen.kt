@@ -79,7 +79,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Import a bank statement CSV: pick the file, check its rows, import. The file never leaves the phone. */
+/** Import a bank statement (CSV or Excel): pick the file, check its rows, import. The file never leaves the phone. */
 @Composable
 fun StatementImportScreen(
     onClose: () -> Unit,
@@ -90,7 +90,7 @@ fun StatementImportScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         viewModel.onFilePicked(uri)
     }
-    val pick = { picker.launch(CSV_TYPES) }
+    val pick = { picker.launch(STATEMENT_TYPES) }
 
     BackHandler(enabled = state.step == ImportStep.CHECK) { viewModel.back() }
     LaunchedEffect(state.importedUpTo, state.importedCount) {
@@ -112,8 +112,19 @@ fun StatementImportScreen(
     }
 }
 
-/** text/csv is what most apps report; some file managers and Drive use the others. */
-private val CSV_TYPES = arrayOf("text/csv", "text/comma-separated-values", "application/csv", "text/plain")
+/**
+ * CSV and Excel, under the names apps report them by. Some file managers call every download
+ * application/octet-stream, so that is accepted too; the file's bytes decide how it is read.
+ */
+private val STATEMENT_TYPES = arrayOf(
+    "text/csv",
+    "text/comma-separated-values",
+    "application/csv",
+    "text/plain",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+    "application/octet-stream",
+)
 
 @Composable
 private fun TopProgress(step: Int, onClose: () -> Unit, closeIcon: Boolean = true) {
@@ -152,7 +163,7 @@ private fun PickStep(state: StatementImportState, onClose: () -> Unit, onPick: (
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Import your bank statement", style = moneyTitle, color = colors.ink)
                     Text(
-                        "Choose the CSV your bank gives you. You'll check every payment before anything is added.",
+                        "Choose the CSV or Excel file your bank gives you. You'll check every payment before anything is added.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.muted,
                     )
@@ -175,12 +186,12 @@ private fun PickStep(state: StatementImportState, onClose: () -> Unit, onPick: (
                         }
                         Column {
                             Text(
-                                if (state.preview == null) "Choose CSV file" else "Choose another file",
+                                if (state.preview == null) "Choose statement file" else "Choose another file",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White,
                             )
-                            Text("Files, Downloads or Google Drive", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+                            Text("CSV or Excel · Files, Downloads or Google Drive", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
                         }
                     }
                 }
@@ -222,7 +233,7 @@ private fun FileChip(statement: ParsedStatement) {
     MoneyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TileBox(44.dp, 14.dp, colors.field) {
-                Text("CSV", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = colors.green)
+                Text(statement.fileType.label, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, color = colors.green, maxLines = 1)
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -236,6 +247,7 @@ private fun FileChip(statement: ParsedStatement) {
                 Text(
                     listOfNotNull(
                         statement.bankName ?: "Bank not recognised",
+                        statement.sheetName?.takeIf { statement.otherStatementSheets.isNotEmpty() }?.let { "Sheet \"$it\"" },
                         "${statement.rows.size} rows",
                         dateRange(statement.firstDate, statement.lastDate),
                     ).joinToString(" · "),
@@ -263,19 +275,19 @@ private fun BankStepsCard(bankName: String) {
     val steps = if (bankName == "Bank of India") {
         listOf(
             "Open BOI Mobile or Star Connect internet banking and go to your account statement.",
-            "Pick the dates you want and download it as CSV (or Excel, then save it as CSV).",
+            "Pick the dates you want and download as Excel or CSV.",
             "Come back here and choose the file from Downloads or Drive.",
         )
     } else {
         listOf(
             "Open your bank's app or internet banking and find the account statement.",
-            "Pick the dates you want and download it as CSV.",
+            "Pick the dates you want and download it as Excel or CSV.",
             "Come back here and choose the file from Downloads or Drive.",
         )
     }
     MoneyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(20.dp)) {
         Text(
-            "Get the CSV from $bankName",
+            "Get the statement from $bankName",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.ExtraBold,
             color = colors.ink,
@@ -317,7 +329,7 @@ private fun CheckStep(
                     Text("Check and import", style = moneyTitle, color = colors.ink)
                     Text(
                         listOfNotNull(
-                            statement.fileName,
+                            statement.source,
                             statement.accountLast4?.let { "••$it" },
                             dateRange(statement.firstDate, statement.lastDate),
                         ).joinToString(" · "),
@@ -336,6 +348,17 @@ private fun CheckStep(
                 }
             }
             item { ColumnsCard(statement, onChange = { mappingOpen = true }) }
+            if (statement.otherStatementSheets.isNotEmpty()) {
+                item {
+                    Text(
+                        "Read from sheet \"${statement.sheetName}\". Other sheets that look like statements: " +
+                            statement.otherStatementSheets.joinToString(", ") + ".",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+            }
             state.error?.let { message -> item { ErrorCard(message) } }
             item {
                 Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.Bottom) {

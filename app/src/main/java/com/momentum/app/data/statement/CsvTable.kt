@@ -1,10 +1,15 @@
 package com.momentum.app.data.statement
 
 /**
- * A statement file read as rows of cells. CSV is the only reader today; an Excel or PDF reader
- * would produce the same table, and [StatementParser] works on the table alone.
+ * A statement file read as rows of cells. The CSV, Excel and HTML readers all produce this, and
+ * [StatementParser] works on the table alone.
  */
-data class StatementTable(val rows: List<List<String>>, val lines: List<String>)
+data class StatementTable(
+    val rows: List<List<String>>,
+    val lines: List<String>,
+    /** The worksheet's name, for Excel files. */
+    val sheetName: String? = null,
+)
 
 /** Reads CSV text: quoted cells, doubled quotes, commas or line breaks inside quotes, CRLF, a BOM. */
 object CsvTable {

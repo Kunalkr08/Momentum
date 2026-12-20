@@ -64,7 +64,7 @@ data class StatementRow(
         referenceNumber = details.reference,
         narration = narration,
         balanceAfterMinor = balanceMinor,
-        statementFile = statement.fileName,
+        statementFile = statement.source,
         statementRowNumber = rowNumber,
         statementLine = line,
         dedupeKey = dedupeKey,
@@ -89,7 +89,15 @@ data class ParsedStatement(
     val profileName: String?,
     val rows: List<StatementRow>,
     val skipped: List<SkippedRow>,
+    val fileType: StatementFileType = StatementFileType.CSV,
+    /** The worksheet the payments were read from, for Excel files. */
+    val sheetName: String? = null,
+    /** Other worksheets that also looked like statements; only the first one is read. */
+    val otherStatementSheets: List<String> = emptyList(),
 ) {
+    /** What "Imported from" shows: the file, and the sheet when the workbook has several. */
+    val source: String get() = if (sheetName != null && otherStatementSheets.isNotEmpty()) "$fileName · $sheetName" else fileName
+
     val firstDate: LocalDate? get() = rows.minOfOrNull { it.date }
     val lastDate: LocalDate? get() = rows.maxOfOrNull { it.date }
 }
@@ -107,6 +115,28 @@ class StatementFormatException(message: String) : Exception(message)
 object StatementParser {
     fun parse(text: String, fileName: String, mapping: ColumnMapping? = null): ParsedStatement =
         parse(CsvTable.read(text), fileName, mapping)
+
+    /**
+     * Reads the first sheet that has a statement header row (or, with a [mapping], the first
+     * sheet with anything in it).
+     */
+    fun parse(contents: StatementFile.Contents, fileName: String, mapping: ColumnMapping? = null): ParsedStatement {
+        val withHeader = contents.tables.filter { findHeader(it.rows) != null }
+        val table = withHeader.firstOrNull()
+            ?: contents.tables.takeIf { mapping != null }?.firstOrNull { t -> t.rows.any { row -> row.any { it.isNotBlank() } } }
+            ?: throw StatementFormatException(
+                if (contents.type == StatementFileType.CSV) {
+                    "This file doesn't look like a bank statement: no date and amount columns found."
+                } else {
+                    "No sheet in this file looks like a bank statement: no date and amount columns found."
+                },
+            )
+        return parse(table, fileName, mapping).copy(
+            fileType = contents.type,
+            sheetName = table.sheetName,
+            otherStatementSheets = withHeader.drop(1).mapNotNull { it.sheetName },
+        )
+    }
 
     fun parse(table: StatementTable, fileName: String, mapping: ColumnMapping? = null): ParsedStatement {
         val headerIndex = findHeader(table.rows)
@@ -134,7 +164,7 @@ object StatementParser {
                 skipped += SkippedRow(rowNumber, "Opening or closing balance")
                 continue
             }
-            val date = parseDate(cells.getOrNull(columns.date).orEmpty())
+            val date = parseDate(cells.getOrNull(columns.date).orEmpty()) ?: excelSerialDate(cells.getOrNull(columns.date).orEmpty())
             if (date == null) {
                 skipped += SkippedRow(rowNumber, "No date")
                 continue
@@ -261,6 +291,13 @@ object StatementParser {
         }
         if (value.isEmpty()) return null
         return dateFormats.firstNotNullOfOrNull { format -> runCatching { LocalDate.parse(value, format) }.getOrNull() }
+    }
+
+    /** A date cell Excel left as its day number (e.g. 46373), when the cell had no date format. */
+    fun excelSerialDate(raw: String): LocalDate? {
+        val serial = raw.trim().toDoubleOrNull() ?: return null
+        if (serial < 20_000 || serial > 80_000) return null
+        return LocalDate.of(1899, 12, 30).plusDays(serial.toLong())
     }
 
     private val skipWords = listOf("opening balance", "closing balance", "balance b/f", "balance c/f", "brought forward", "carried forward")
