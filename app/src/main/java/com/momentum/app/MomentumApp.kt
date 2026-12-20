@@ -47,6 +47,8 @@ import com.momentum.app.feature.insights.ProgressScreen
 import com.momentum.app.feature.journal.JournalScreen
 import com.momentum.app.feature.news.ArticleScreen
 import com.momentum.app.feature.news.ArticleViewModel
+import com.momentum.app.feature.news.MatchScreen
+import com.momentum.app.feature.news.MatchViewModel
 import com.momentum.app.feature.news.NewsScreen
 import com.momentum.app.feature.onboarding.OnboardingScreen
 import com.momentum.app.feature.profile.ProfileScreen
@@ -82,6 +84,7 @@ private object MomentumRoutes {
     const val Activity = "activity"
     const val News = "news?topic={topic}"
     const val Article = "article/{id}"
+    const val Match = "match/{id}"
     const val NewHabit = "habit/new"
     const val HabitDetails = "habit/{habitId}"
     const val EditHabit = "habit/edit/{habitId}"
@@ -223,6 +226,7 @@ fun MomentumApp(
                     onOpenFinance = { navigateToMain(MomentumRoutes.Finance) },
                     onOpenNews = { topic -> navController.navigate(if (topic == null) "news" else "news?topic=$topic") },
                     onOpenArticle = { id -> navController.navigate("article/${Uri.encode(id)}") },
+                    onOpenMatch = { id -> navController.navigate("match/${Uri.encode(id)}") },
                 )
             }
             composable(
@@ -238,7 +242,14 @@ fun MomentumApp(
                 NewsScreen(
                     onBack = { navController.popBackStack() },
                     onOpenArticle = { id -> navController.navigate("article/${Uri.encode(id)}") },
+                    onOpenMatch = { id -> navController.navigate("match/${Uri.encode(id)}") },
                 )
+            }
+            composable(
+                route = MomentumRoutes.Match,
+                arguments = listOf(navArgument(MatchViewModel.ID_ARG) { type = NavType.StringType }),
+            ) {
+                MatchScreen(onBack = { navController.popBackStack() })
             }
             composable(
                 route = MomentumRoutes.Article,

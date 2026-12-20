@@ -75,6 +75,7 @@ fun TodayScreen(
     onOpenFinance: () -> Unit,
     onOpenNews: (topic: String?) -> Unit,
     onOpenArticle: (id: String) -> Unit,
+    onOpenMatch: (id: String) -> Unit,
     viewModel: TodayViewModel = hiltViewModel(),
     insightsViewModel: InsightsViewModel = hiltViewModel(),
     briefViewModel: HomeBriefViewModel = hiltViewModel(),
@@ -192,6 +193,7 @@ fun TodayScreen(
                 ScoresSection(
                     board = brief.scores,
                     onSeeAll = { onOpenNews(NEWS_SCORES) },
+                    onOpenMatch = onOpenMatch,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }

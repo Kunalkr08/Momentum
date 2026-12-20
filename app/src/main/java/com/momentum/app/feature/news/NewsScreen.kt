@@ -2,6 +2,7 @@ package com.momentum.app.feature.news
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +63,7 @@ private val HeroGreen = Color(0xFF0E2E21)
 fun NewsScreen(
     onBack: () -> Unit,
     onOpenArticle: (id: String) -> Unit,
+    onOpenMatch: (id: String) -> Unit,
     viewModel: NewsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -123,7 +125,7 @@ fun NewsScreen(
         }
 
         if (state.showingScores) {
-            scoreItems(state.scores, onRetry = viewModel::retryScores)
+            scoreItems(state.scores, onRetry = viewModel::retryScores, onOpenMatch = onOpenMatch)
             return@LazyColumn
         }
 
@@ -206,7 +208,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.savedItems(
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.scoreItems(scores: ScoresLoad, onRetry: () -> Unit) {
+private fun androidx.compose.foundation.lazy.LazyListScope.scoreItems(
+    scores: ScoresLoad,
+    onRetry: () -> Unit,
+    onOpenMatch: (String) -> Unit,
+) {
     val board = scores.board
     when {
         board == null && scores.isLoading -> item {
@@ -221,8 +227,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.scoreItems(scores: Sc
             MessageCard("No matches to show right now. Check back later.", actionLabel = "Refresh", onAction = onRetry)
         }
         else -> {
-            scoreGroup("Live now", board.live) { match -> ScoreCardContent(match) }
-            scoreGroup("Results", board.recent) { match -> ScoreCardContent(match) }
+            scoreGroup("Live now", board.live, onOpenMatch)
+            scoreGroup("Results", board.recent, onOpenMatch)
             if (board.upcoming.isNotEmpty()) {
                 item(key = "upcoming") {
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -230,7 +236,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.scoreItems(scores: Sc
                         MomentumSurface(modifier = Modifier.fillMaxWidth(), shape = CardShape) {
                             Column {
                                 board.upcoming.forEachIndexed { index, match ->
-                                    UpcomingRow(match)
+                                    UpcomingRow(match, modifier = Modifier.clickable { onOpenMatch(match.id) })
                                     if (index < board.upcoming.lastIndex) MomentumRowDivider(startInset = 18.dp)
                                 }
                             }
@@ -253,14 +259,18 @@ private fun androidx.compose.foundation.lazy.LazyListScope.scoreItems(scores: Sc
 private fun androidx.compose.foundation.lazy.LazyListScope.scoreGroup(
     title: String,
     matches: List<ScoreMatch>,
-    content: @Composable (ScoreMatch) -> Unit,
+    onOpenMatch: (String) -> Unit,
 ) {
     if (matches.isEmpty()) return
     item(key = "title-$title") { ScoreGroupTitle(title, Modifier.padding(horizontal = 16.dp)) }
     matches.forEach { match ->
         item(key = "$title-${match.id}") {
-            MomentumSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = CardShape) {
-                content(match)
+            MomentumSurface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                shape = CardShape,
+                onClick = { onOpenMatch(match.id) },
+            ) {
+                ScoreCardContent(match)
             }
         }
     }
@@ -272,7 +282,7 @@ private fun ScoreGroupTitle(title: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TopicChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun TopicChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val selectedColor = if (isMomentumDark) MaterialTheme.colorScheme.primary else HeroGreen
     Surface(
         onClick = onClick,

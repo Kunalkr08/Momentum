@@ -73,3 +73,30 @@ data class ScoreBoard(
         val EMPTY = ScoreBoard(emptyList(), emptyList(), emptyList())
     }
 }
+
+data class Batter(val name: String, val dismissal: String?, val runs: Int, val balls: Int, val fours: Int, val sixes: Int, val strikeRate: Double?)
+
+data class Bowler(val name: String, val overs: Double, val maidens: Int, val runs: Int, val wickets: Int, val economy: Double?)
+
+data class Innings(val title: String, val score: String?, val batting: List<Batter>, val bowling: List<Bowler>)
+
+/** [played] is true when the player batted or bowled, false when not, null when there is no scorecard. */
+data class Player(val name: String, val role: String?, val played: Boolean?)
+
+data class Squad(val team: String, val players: List<Player>)
+
+/**
+ * One match in detail. The scorecard and squads may be missing on the provider's free plan:
+ * [scorecardNote] and [squadNote] then say why. [stale] marks data that could not be refreshed today.
+ */
+data class MatchDetail(
+    val match: ScoreMatch,
+    val venue: String?,
+    val toss: String?,
+    val winner: String?,
+    val innings: List<Innings>,
+    val scorecardNote: String?,
+    val squads: List<Squad>,
+    val squadNote: String?,
+    val stale: Boolean,
+)

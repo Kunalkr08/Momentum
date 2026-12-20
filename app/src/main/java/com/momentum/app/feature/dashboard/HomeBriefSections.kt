@@ -285,7 +285,12 @@ private fun weatherIcon(code: Int?, isDay: Boolean): Pair<ImageVector, Color> = 
 }
 
 @Composable
-internal fun ScoresSection(board: ScoreBoard, onSeeAll: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ScoresSection(
+    board: ScoreBoard,
+    onSeeAll: () -> Unit,
+    onOpenMatch: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val main = board.live.firstOrNull() ?: board.recent.firstOrNull()
     val next = board.upcoming.firstOrNull()
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -302,11 +307,11 @@ internal fun ScoresSection(board: ScoreBoard, onSeeAll: () -> Unit, modifier: Mo
                 )
             }
         }
-        MomentumSurface(modifier = Modifier.fillMaxWidth(), shape = HomeCardShape, onClick = onSeeAll) {
+        MomentumSurface(modifier = Modifier.fillMaxWidth(), shape = HomeCardShape) {
             Column {
-                if (main != null) ScoreCardContent(main)
+                if (main != null) ScoreCardContent(main, Modifier.clickable { onOpenMatch(main.id) })
                 if (main != null && next != null) MomentumRowDivider(startInset = 18.dp)
-                if (next != null) UpcomingRow(next, label = "Next")
+                if (next != null) UpcomingRow(next, label = "Next", modifier = Modifier.clickable { onOpenMatch(next.id) })
             }
         }
     }

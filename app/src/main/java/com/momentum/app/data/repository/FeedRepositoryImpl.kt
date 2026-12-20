@@ -9,7 +9,13 @@ import com.google.gson.reflect.TypeToken
 import com.momentum.app.data.remote.FeedApi
 import com.momentum.app.data.remote.NewsArticleDto
 import com.momentum.app.data.remote.ScoreMatchDto
+import com.momentum.app.domain.model.Batter
+import com.momentum.app.domain.model.Bowler
+import com.momentum.app.domain.model.Innings
+import com.momentum.app.domain.model.MatchDetail
 import com.momentum.app.domain.model.MatchState
+import com.momentum.app.domain.model.Player
+import com.momentum.app.domain.model.Squad
 import com.momentum.app.domain.model.NewsArticle
 import com.momentum.app.domain.model.NewsTopic
 import com.momentum.app.domain.model.ScoreBoard
@@ -89,6 +95,49 @@ class FeedRepositoryImpl @Inject constructor(
                 upcoming = dto.upcoming.orEmpty().mapNotNull { it.toMatch() },
             ).also { scoresCache = Cached(it, now()) }
         }
+    }
+
+    override suspend fun match(id: String): Result<MatchDetail> = load {
+        val dto = api.match(id)
+        val header = ScoreMatchDto(
+            id = dto.id,
+            sport = dto.sport,
+            title = dto.title,
+            status = dto.status,
+            state = dto.state,
+            startsAt = dto.startsAt,
+            followed = false,
+            teams = dto.teams,
+        ).toMatch() ?: error("The match has no teams")
+        MatchDetail(
+            match = header,
+            venue = dto.venue?.takeIf { it.isNotBlank() },
+            toss = dto.toss?.takeIf { it.isNotBlank() },
+            winner = dto.winner?.takeIf { it.isNotBlank() },
+            innings = dto.innings.orEmpty().map { innings ->
+                Innings(
+                    title = innings.title.orEmpty(),
+                    score = innings.score,
+                    batting = innings.batting.orEmpty().mapNotNull { batter ->
+                        val name = batter.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        Batter(name, batter.dismissal, batter.runs ?: 0, batter.balls ?: 0, batter.fours ?: 0, batter.sixes ?: 0, batter.strikeRate)
+                    },
+                    bowling = innings.bowling.orEmpty().mapNotNull { bowler ->
+                        val name = bowler.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        Bowler(name, bowler.overs ?: 0.0, bowler.maidens ?: 0, bowler.runs ?: 0, bowler.wickets ?: 0, bowler.economy)
+                    },
+                )
+            },
+            scorecardNote = dto.scorecardNote,
+            squads = dto.squads.orEmpty().mapNotNull { squad ->
+                val team = squad.team?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                Squad(team, squad.players.orEmpty().mapNotNull { player ->
+                    player.name?.takeIf { it.isNotBlank() }?.let { Player(it, player.role, player.played) }
+                })
+            },
+            squadNote = dto.squadNote,
+            stale = dto.stale == true,
+        )
     }
 
     override suspend fun article(id: String): NewsArticle? =
