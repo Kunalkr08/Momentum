@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.momentum.app.data.local.MomentumDatabase
+import com.momentum.app.data.sync.SyncScheduler
 import com.momentum.app.domain.model.ActivityDataSource
 import com.momentum.app.domain.model.SensorStepReading
 import com.momentum.app.domain.usecase.CalculateSensorStepDelta
@@ -32,6 +33,7 @@ class ActivityRepositoryInstrumentedTest {
             database = database,
             dao = database.activityDao(),
             calculateSensorStepDelta = CalculateSensorStepDelta(),
+            syncScheduler = SyncScheduler(context),
         )
     }
 

@@ -41,6 +41,7 @@ import com.momentum.app.data.remote.SyncRemoteChange
 import com.momentum.app.data.remote.SyncRequest
 import com.momentum.app.data.remote.SyncResponse
 import com.momentum.app.data.remote.SyncUploadResult
+import com.momentum.app.domain.model.FinanceTransactionSource
 import com.momentum.app.domain.model.FinanceTransactionType
 import com.momentum.app.domain.model.GoalStatus
 import com.momentum.app.domain.model.HabitFrequency
@@ -331,7 +332,15 @@ class SyncCoordinator @Inject constructor(
         val type = change.entityType
         val identity = identityDao.getByRemoteId(type, change.entityId)
             ?: identityForRemote(type, change)
-        val pending = outboxDao.getForEntity(type, identity.localKey).isNotEmpty()
+        var pending = outboxDao.getForEntity(type, identity.localKey).isNotEmpty()
+        if (pending && type == TYPE_TRANSACTION && identity.serverVersion == null &&
+            financeDao.getTransaction(identity.localKey)?.let { it.source != FinanceTransactionSource.MANUAL } == true
+        ) {
+            // Another phone imported (or deleted) the same statement line first. Its id is ours too
+            // (both come from the dedupe key), so drop our never-sent create and take the server's record.
+            outboxDao.deleteForEntity(type, identity.localKey)
+            pending = false
+        }
         if (pending) {
             identityDao.upsert(identity.copy(serverVersion = change.version))
             return false
@@ -487,8 +496,33 @@ class SyncCoordinator @Inject constructor(
             TYPE_TRANSACTION -> {
                 val categoryId = payload.string("categoryId")?.let { localKeyForRemote(TYPE_FINANCE_CATEGORY, it) }
                     ?.takeIf { financeDao.getAllCategories().any { category -> category.id == it } }
+                val existing = financeDao.getTransaction(localKey)
+                val source = enumValue(payload.string("source") ?: "MANUAL", FinanceTransactionSource.MANUAL)
+                val dedupeKey = (payload.string("importKey") ?: payload.string("smsDedupeKey"))
+                    ?.takeIf { source != FinanceTransactionSource.MANUAL }
+                // Statement-file details stay on the phone that read the file; keep them if this phone has them.
+                val sameLine = existing?.takeIf { it.dedupeKey != null && it.dedupeKey == dedupeKey }
+                if (dedupeKey != null) {
+                    // This phone has the same statement line under another id: the server's copy wins.
+                    financeDao.getTransactionByDedupeKey(dedupeKey)
+                        ?.takeIf { it.id != localKey }
+                        ?.let { financeDao.deleteTransaction(it.id) }
+                }
                 financeDao.upsertTransaction(
                     FinanceTransactionEntity(
+                        hiddenFromTotals = payload.bool("hiddenFromTotals"),
+                        source = source,
+                        dedupeKey = dedupeKey,
+                        customTitle = payload.string("customTitle"),
+                        bankName = payload.string("bankName"),
+                        accountLast4 = payload.string("accountLast4"),
+                        vpa = payload.string("vpa") ?: payload.string("counterparty"),
+                        referenceNumber = payload.string("referenceNumber"),
+                        narration = payload.string("narration"),
+                        balanceAfterMinor = sameLine?.balanceAfterMinor,
+                        statementFile = sameLine?.statementFile,
+                        statementRowNumber = sameLine?.statementRowNumber,
+                        statementLine = sameLine?.statementLine,
                         id = localKey,
                         amountMinor = payload.long("amountMinor"),
                         type = enumValue(payload.requiredString("type"), FinanceTransactionType.EXPENSE),
@@ -700,6 +734,20 @@ class SyncCoordinator @Inject constructor(
         addProperty("paymentMethod", row.paymentMethod)
         addProperty("isRecurring", row.isRecurring)
         addProperty("note", row.note)
+        // Imported payments carry the statement's details and the user's edits. The statement
+        // file, its raw line and the balance stay on the phone.
+        addProperty("source", row.source.name)
+        addProperty("hiddenFromTotals", row.hiddenFromTotals)
+        row.customTitle?.let { addProperty("customTitle", it.take(160)) }
+        if (row.source != FinanceTransactionSource.MANUAL) {
+            row.dedupeKey?.let { addProperty("importKey", it) }
+            row.bankName?.let { addProperty("bankName", it.take(80)) }
+            row.accountLast4?.let { addProperty("accountLast4", it) }
+            addProperty("payee", row.merchant.take(160))
+            row.vpa?.let { addProperty("vpa", it.take(128)) }
+            row.referenceNumber?.let { addProperty("referenceNumber", it.take(64)) }
+            row.narration?.let { addProperty("narration", it.take(512)) }
+        }
     }
 
     private suspend fun budgetPayload(row: FinanceBudgetEntity) = jsonObject {

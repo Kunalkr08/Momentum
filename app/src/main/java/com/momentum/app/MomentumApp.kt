@@ -31,6 +31,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.momentum.app.feature.alarms.AlarmEditorScreen
+import com.momentum.app.feature.alarms.AlarmsScreen
 import com.momentum.app.feature.calendar.CalendarScreen
 import com.momentum.app.feature.activity.ActivityDashboardScreen
 import com.momentum.app.feature.account.AccountScreen
@@ -51,10 +53,14 @@ import com.momentum.app.feature.finance.FinanceBudgetEditorScreen
 import com.momentum.app.feature.finance.FinanceBudgetsScreen
 import com.momentum.app.feature.finance.FinanceCategoriesScreen
 import com.momentum.app.feature.finance.FinanceCategoryEditorScreen
-import com.momentum.app.feature.finance.FinanceHomeScreen
-import com.momentum.app.feature.finance.FinanceTransactionDetailScreen
 import com.momentum.app.feature.finance.FinanceTransactionEditorScreen
-import com.momentum.app.feature.finance.FinanceTransactionsScreen
+import com.momentum.app.feature.finance.MoneyScreen
+import com.momentum.app.feature.finance.PaymentDetailScreen
+import com.momentum.app.feature.finance.StatementImportScreen
+import com.momentum.app.feature.vault.VaultDetailScreen
+import com.momentum.app.feature.vault.VaultEditorScreen
+import com.momentum.app.feature.vault.VaultScreen
+import com.momentum.app.feature.vault.VaultSyncSetupScreen
 
 private object MomentumRoutes {
     const val Onboarding = "onboarding"
@@ -74,7 +80,7 @@ private object MomentumRoutes {
     const val HabitDetails = "habit/{habitId}"
     const val EditHabit = "habit/edit/{habitId}"
     const val Finance = "finance"
-    const val FinanceTransactions = "finance/transactions/{monthKey}"
+    const val FinanceImport = "finance/import"
     const val FinanceNewTransaction = "finance/transaction/new"
     const val FinanceTransaction = "finance/transaction/{transactionId}"
     const val FinanceEditTransaction = "finance/transaction/edit/{transactionId}"
@@ -84,6 +90,13 @@ private object MomentumRoutes {
     const val FinanceBudgets = "finance/budgets"
     const val FinanceEditBudget = "finance/budget/{categoryId}/{monthKey}"
     const val FinanceAnalytics = "finance/analytics"
+    const val Vault = "vault"
+    const val VaultNew = "vault/new"
+    const val VaultSync = "vault/sync"
+    const val VaultEntry = "vault/entry/{entryId}"
+    const val Alarms = "alarms"
+    const val NewAlarm = "alarms/new"
+    const val EditAlarm = "alarms/edit/{alarmId}"
 }
 
 private data class MainDestination(
@@ -93,7 +106,10 @@ private data class MainDestination(
 )
 
 @Composable
-fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
+fun MomentumApp(
+    viewModel: PreferencesViewModel = hiltViewModel(),
+    showAlarmsRequests: Int = 0,
+) {
     val navController = rememberNavController()
     val preferencesState by viewModel.state.collectAsState()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -102,7 +118,7 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
         MainDestination(MomentumRoutes.Today, "Today", Icons.Outlined.Home),
         MainDestination(MomentumRoutes.Habits, "Habits", Icons.Outlined.CheckCircle),
         MainDestination(MomentumRoutes.Progress, "Progress", Icons.Outlined.BarChart),
-        MainDestination(MomentumRoutes.Finance, "Finance", Icons.Outlined.AccountBalanceWallet),
+        MainDestination(MomentumRoutes.Finance, "Money", Icons.Outlined.AccountBalanceWallet),
     )
     val showBottomBar = currentDestination?.route in mainDestinations.map { it.route }
     val isMainTab = currentDestination?.route in mainDestinations.map { it.route }
@@ -140,6 +156,12 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                 popUpTo(MomentumRoutes.Onboarding) { inclusive = true }
                 launchSingleTop = true
             }
+        }
+    }
+
+    LaunchedEffect(showAlarmsRequests, preferencesState.isLoading, preferencesState.preferences.onboardingComplete) {
+        if (showAlarmsRequests > 0 && !preferencesState.isLoading && preferencesState.preferences.onboardingComplete) {
+            navController.navigate(MomentumRoutes.Alarms) { launchSingleTop = true }
         }
     }
 
@@ -237,8 +259,49 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                 ProfileScreen(
                     onBack = { navController.popBackStack() },
                     onOpenAccount = { navController.navigate(MomentumRoutes.Account) },
+                    onOpenPasswords = { navController.navigate(MomentumRoutes.Vault) },
+                    onOpenAlarms = { navController.navigate(MomentumRoutes.Alarms) },
                     viewModel = viewModel,
                 )
+            }
+            composable(MomentumRoutes.Vault) {
+                VaultScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenEntry = { id -> navController.navigate("vault/entry/$id") },
+                    onAdd = { navController.navigate(MomentumRoutes.VaultNew) },
+                    onSetUpSync = { navController.navigate(MomentumRoutes.VaultSync) },
+                )
+            }
+            composable(MomentumRoutes.VaultSync) {
+                VaultSyncSetupScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenAccount = { navController.navigate(MomentumRoutes.Account) },
+                )
+            }
+            composable(MomentumRoutes.VaultNew) {
+                VaultEditorScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = MomentumRoutes.VaultEntry,
+                arguments = listOf(navArgument("entryId") { type = NavType.StringType }),
+            ) {
+                VaultDetailScreen(onBack = { navController.popBackStack() })
+            }
+            composable(MomentumRoutes.Alarms) {
+                AlarmsScreen(
+                    onBack = { navController.popBackStack() },
+                    onCreate = { navController.navigate(MomentumRoutes.NewAlarm) },
+                    onEdit = { id -> navController.navigate("alarms/edit/$id") },
+                )
+            }
+            composable(MomentumRoutes.NewAlarm) {
+                AlarmEditorScreen(onClose = { navController.popBackStack() })
+            }
+            composable(
+                route = MomentumRoutes.EditAlarm,
+                arguments = listOf(navArgument("alarmId") { type = NavType.StringType }),
+            ) {
+                AlarmEditorScreen(onClose = { navController.popBackStack() })
             }
             composable(MomentumRoutes.Account) {
                 AccountScreen(onBack = { navController.popBackStack() })
@@ -264,25 +327,27 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
                     onEdit = { id -> navController.navigate("habit/edit/$id") },
                 )
             }
-            composable(MomentumRoutes.Finance) {
-                FinanceHomeScreen(
-                    onAddTransaction = { navController.navigate(MomentumRoutes.FinanceNewTransaction) },
-                    onOpenTransactions = { monthKey -> navController.navigate("finance/transactions/$monthKey") },
-                    onOpenCategories = { navController.navigate(MomentumRoutes.FinanceCategories) },
+            composable(MomentumRoutes.Finance) { entry ->
+                val showDay by entry.savedStateHandle.getStateFlow<Long?>(SHOW_MONEY_DAY, null).collectAsState()
+                MoneyScreen(
+                    showDay = showDay?.let(java.time.LocalDate::ofEpochDay),
+                    onDayShown = { entry.savedStateHandle[SHOW_MONEY_DAY] = null },
+                    onOpenPayment = { id -> navController.navigate("finance/transaction/$id") },
+                    onImportStatement = { navController.navigate(MomentumRoutes.FinanceImport) { launchSingleTop = true } },
+                    onAddPayment = { navController.navigate(MomentumRoutes.FinanceNewTransaction) },
                     onOpenBudgets = { navController.navigate(MomentumRoutes.FinanceBudgets) },
-                    onOpenAnalytics = { navController.navigate(MomentumRoutes.FinanceAnalytics) },
-                    onOpenTransaction = { id -> navController.navigate("finance/transaction/$id") },
+                    onOpenCategories = { navController.navigate(MomentumRoutes.FinanceCategories) },
+                    onOpenTrends = { navController.navigate(MomentumRoutes.FinanceAnalytics) },
                 )
             }
-            composable(
-                route = MomentumRoutes.FinanceTransactions,
-                arguments = listOf(navArgument("monthKey") { type = NavType.StringType }),
-            ) { entry ->
-                FinanceTransactionsScreen(
-                    monthKey = entry.arguments?.getString("monthKey"),
-                    onBack = { navController.popBackStack() },
-                    onAdd = { navController.navigate(MomentumRoutes.FinanceNewTransaction) },
-                    onOpenTransaction = { id -> navController.navigate("finance/transaction/$id") },
+            composable(MomentumRoutes.FinanceImport) {
+                StatementImportScreen(
+                    onClose = { navController.popBackStack() },
+                    onImported = { lastDay ->
+                        // Show the month the statement ends in, with its last day selected.
+                        navController.previousBackStackEntry?.savedStateHandle?.set(SHOW_MONEY_DAY, lastDay?.toEpochDay())
+                        navController.popBackStack()
+                    },
                 )
             }
             composable(MomentumRoutes.FinanceNewTransaction) {
@@ -295,9 +360,8 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
             composable(
                 route = MomentumRoutes.FinanceTransaction,
                 arguments = listOf(navArgument("transactionId") { type = NavType.StringType }),
-            ) { entry ->
-                FinanceTransactionDetailScreen(
-                    transactionId = entry.arguments?.getString("transactionId").orEmpty(),
+            ) {
+                PaymentDetailScreen(
                     onBack = { navController.popBackStack() },
                     onEdit = { id -> navController.navigate("finance/transaction/edit/$id") },
                 )
@@ -368,3 +432,6 @@ fun MomentumApp(viewModel: PreferencesViewModel = hiltViewModel()) {
         }
     }
 }
+
+/** Set by the import screen so Money opens on the last day of the imported statement. */
+private const val SHOW_MONEY_DAY = "money_show_day"

@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
@@ -270,13 +271,14 @@ fun MomentumBackHeader(
 fun MomentumSurface(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surface,
+    shape: Shape = MaterialTheme.shapes.large,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.large, color = color, content = content)
+        Surface(onClick = onClick, modifier = modifier, shape = shape, color = color, content = content)
     } else {
-        Surface(modifier = modifier, shape = MaterialTheme.shapes.large, color = color, content = content)
+        Surface(modifier = modifier, shape = shape, color = color, content = content)
     }
 }
 
