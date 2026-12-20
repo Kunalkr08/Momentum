@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -131,12 +133,13 @@ fun NewsScreen(
                 }
                 layout.grid.chunked(2).forEach { row ->
                     item(key = "grid-${row.first().id}") {
+                        // Both cards in a row take the taller one's height, as in the design's grid.
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             row.forEach { article ->
-                                PictureCard(article, onOpen = open, modifier = Modifier.weight(1f))
+                                PictureCard(article, onOpen = open, modifier = Modifier.weight(1f).fillMaxHeight())
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
@@ -282,7 +285,7 @@ private fun TopStoryCard(
 @Composable
 private fun PictureCard(article: NewsArticle, onOpen: (NewsArticle) -> Unit, modifier: Modifier = Modifier) {
     MomentumSurface(modifier = modifier, shape = TileShape, onClick = { onOpen(article) }) {
-        Column {
+        Column(Modifier.fillMaxHeight()) {
             ArticleImage(article, Modifier.fillMaxWidth().height(110.dp))
             Column(
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp),
@@ -327,7 +330,7 @@ private fun HeadlineList(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        ArticleImage(article, Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)))
+                        ArticleImage(article, Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)), compactLabel = true)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 article.title,

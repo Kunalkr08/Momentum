@@ -1,5 +1,6 @@
 package com.momentum.app.feature.dashboard
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +35,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -151,8 +156,14 @@ private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm",
 @Composable
 private fun WeatherNow(weather: WeatherBrief) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val (icon, tint) = weatherIcon(weather.weatherCode, weather.isDay)
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
+        val code = weather.weatherCode
+        if (weather.isDay && (code == null || code in 0..2)) {
+            // The design's own sun-behind-a-cloud mark for fair weather.
+            SunAndCloud(showCloud = code != 0, modifier = Modifier.size(44.dp))
+        } else {
+            val (icon, tint) = weatherIcon(code, weather.isDay)
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
+        }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 buildAnnotatedString {
@@ -235,6 +246,27 @@ private fun StreakLine(streak: Int, remaining: Int, total: Int) {
 
 private fun countWord(count: Int): String =
     listOf("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine").getOrNull(count - 1) ?: count.toString()
+
+private val CloudPath = PathParser().parsePathString("M17 38h18a6 6 0 0 0 0-12 8 8 0 0 0-15 2 5 5 0 0 0-3 10z").toPath()
+private val SunRays = listOf(
+    Offset(18f, 3f) to Offset(18f, 6f), Offset(18f, 30f) to Offset(18f, 33f),
+    Offset(3f, 18f) to Offset(6f, 18f), Offset(30f, 18f) to Offset(33f, 18f),
+    Offset(7.4f, 7.4f) to Offset(9.5f, 9.5f), Offset(26.5f, 26.5f) to Offset(28.6f, 28.6f),
+    Offset(7.4f, 28.6f) to Offset(9.5f, 26.5f), Offset(26.5f, 9.5f) to Offset(28.6f, 7.4f),
+)
+
+/** Drawn on a 44-unit grid, as in the design. */
+@Composable
+private fun SunAndCloud(showCloud: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val unit = size.minDimension / 44f
+        scale(unit, unit, pivot = Offset.Zero) {
+            drawCircle(Brief.Sun, radius = 9f, center = Offset(18f, 18f))
+            SunRays.forEach { (start, end) -> drawLine(Brief.Sun, start, end, strokeWidth = 2.4f, cap = StrokeCap.Round) }
+            if (showCloud) drawPath(CloudPath, Color(0xFFE9F2EC))
+        }
+    }
+}
 
 private fun weatherIcon(code: Int?, isDay: Boolean): Pair<ImageVector, Color> = when (code) {
     0, 1 -> if (isDay) Icons.Outlined.WbSunny to Brief.Sun else Icons.Outlined.NightsStay to Brief.Muted
@@ -373,7 +405,7 @@ private fun StoryCard(story: NewsArticle, onOpen: (NewsArticle) -> Unit) {
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 3,
-                    minLines = 3,
+                    minLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(

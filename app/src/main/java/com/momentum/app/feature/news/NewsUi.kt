@@ -68,17 +68,22 @@ fun topicColor(topic: NewsTopic?): Color {
 
 fun topicLabel(topic: NewsTopic?): String? = topic?.takeIf { it != NewsTopic.FOR_YOU }?.label?.uppercase()
 
-/** The article's own picture, or a tinted block with its topic while loading or when it has none. */
+/**
+ * The article's own picture, or a tinted block with its topic while loading or when it has none.
+ * [compactLabel] shortens the topic to fit a small thumbnail, as the design's "FOOT" tag does.
+ */
 @Composable
-fun ArticleImage(article: NewsArticle, modifier: Modifier = Modifier) {
+fun ArticleImage(article: NewsArticle, modifier: Modifier = Modifier, compactLabel: Boolean = false) {
     val tint = topicColor(article.topic)
     val placeholder: @Composable () -> Unit = {
         Box(
             Modifier.fillMaxSize().background(tint.copy(alpha = if (isMomentumDark) 0.25f else 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
+            val label = topicLabel(article.topic) ?: "NEWS"
             Text(
-                topicLabel(article.topic) ?: "NEWS",
+                if (compactLabel) label.take(4) else label,
+                maxLines = 1,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = tint,
