@@ -96,6 +96,8 @@ dependencies {
     implementation(libs.okhttp)
 
     testImplementation(libs.junit)
+    // A real SQLite for testing SQL that runs in Room migrations.
+    testImplementation(libs.sqlite.jdbc)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.ext.junit)

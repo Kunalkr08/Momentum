@@ -7,7 +7,6 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.momentum.app.BuildConfig
 import com.momentum.app.data.local.dao.CategoryDao
 import com.momentum.app.data.local.dao.DailyJournalDao
 import com.momentum.app.data.local.dao.GoalDao
@@ -38,10 +37,6 @@ import com.momentum.app.data.local.entity.HourlyActivityEntity
 import com.momentum.app.data.local.entity.SyncIdentityEntity
 import com.momentum.app.data.local.entity.SyncMetadataEntity
 import com.momentum.app.data.local.entity.SyncOutboxEntity
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.TextStyle
-import java.util.Locale
 
 @Database(
     entities = [
@@ -64,7 +59,7 @@ import java.util.Locale
         SyncMetadataEntity::class,
         AlarmEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -90,7 +85,7 @@ abstract class MomentumDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_3_4)
                 .addMigrations(MIGRATION_4_5)
                 .addMigrations(MIGRATION_5_6)
-                .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .addCallback(DevelopmentSeedCallback())
                 .build()
 
@@ -374,50 +369,33 @@ abstract class MomentumDatabase : RoomDatabase() {
                 )
             }
         }
+
+        /**
+         * Data only: removes the old debug sample data and SMS payments from this phone, keeping
+         * the server's copies (see [LegacyDataCleanup]). Runs before anything else opens the
+         * database, so no sync can see the rows half removed.
+         */
+        internal val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                LegacyDataCleanup.run(db.asCleanupSql())
+            }
+        }
+
+        internal fun SupportSQLiteDatabase.asCleanupSql() = object : LegacyDataCleanup.Sql {
+            override fun exec(sql: String, args: List<Any?>) = execSQL(sql, args.toTypedArray())
+
+            override fun strings(sql: String, args: List<Any?>): List<String> =
+                query(sql, args.toTypedArray()).use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                }
+        }
     }
 
+    /** Adds the default finance categories. Sample habits and payments are no longer added. */
     private class DevelopmentSeedCallback : Callback() {
         override fun onOpen(db: SupportSQLiteDatabase) {
             super.onOpen(db)
             seedFinanceCategories(db)
-            if (BuildConfig.DEBUG) seedFinanceExamples(db)
-        }
-
-        override fun onCreate(db: SupportSQLiteDatabase) {
-            super.onCreate(db)
-            if (!BuildConfig.DEBUG) return
-
-            val now = System.currentTimeMillis()
-            db.execSQL(
-                """
-                INSERT INTO categories (id, name, iconName, colorHex, sortOrder) VALUES
-                    ('career', 'Career', 'code', '#A8F0BC', 0),
-                    ('fitness', 'Fitness', 'fitness', '#A9C7FF', 1),
-                    ('nutrition', 'Nutrition', 'nutrition', '#FFD28A', 2),
-                    ('learning', 'Learning', 'book', '#D6B8FF', 3)
-                """.trimIndent(),
-            )
-            db.execSQL(
-                """
-                INSERT INTO habits (
-                    id, name, description, categoryId, iconName, colorHex, trackingType,
-                    targetValue, targetUnit, frequency, scheduleDaysMask, targetCountPerWeek,
-                    restDaysMask, status, timeZoneId, createdAtEpochMillis, updatedAtEpochMillis
-                ) VALUES
-                    ('sample-code', 'Focused coding', 'Make steady progress on your craft.', 'career',
-                     'code', '#A8F0BC', 'DURATION', 60, 'min', 'DAILY', 0, 1, 0,
-                     'ACTIVE', 'UTC', $now, $now),
-                    ('sample-workout', 'Strength training', 'Show up and move with intention.', 'fitness',
-                     'fitness', '#A9C7FF', 'DURATION', 45, 'min', 'DAILY', 0, 1, 0,
-                     'ACTIVE', 'UTC', $now, $now),
-                    ('sample-protein', 'Protein target', 'Fuel your recovery and energy.', 'nutrition',
-                     'nutrition', '#FFD28A', 'NUMERIC', 150, 'g', 'DAILY', 0, 1, 0,
-                     'ACTIVE', 'UTC', $now, $now),
-                    ('sample-reading', 'Read every day', 'A few pages add up over time.', 'learning',
-                     'book', '#D6B8FF', 'COUNT', 20, 'pages', 'DAILY', 0, 1, 0,
-                     'ACTIVE', 'UTC', $now, $now)
-                """.trimIndent(),
-            )
         }
 
         private fun seedFinanceCategories(db: SupportSQLiteDatabase) {
@@ -437,45 +415,6 @@ abstract class MomentumDatabase : RoomDatabase() {
                     ('finance-travel', 'Travel', 'flight', '#90CEC1', 9, 'EXPENSE', 0),
                     ('finance-other', 'Other', 'category', '#A8B4BA', 10, 'EXPENSE', 0),
                     ('finance-salary', 'Salary', 'payments', '#92D6A5', 0, 'INCOME', 0)
-                """.trimIndent(),
-            )
-        }
-
-        private fun seedFinanceExamples(db: SupportSQLiteDatabase) {
-            val now = System.currentTimeMillis()
-            val today = LocalDate.now()
-            val monthKey = today.withDayOfMonth(1).toString().take(7)
-            val historyDate = today.minusDays(1).takeIf { it.month == today.month } ?: today
-            val historyStart = historyDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val previousMonthDate = today.minusMonths(1).withDayOfMonth(1).plusDays(1)
-            val previousMonthTimestamp =
-                previousMonthDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val monthName = today.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-            db.execSQL(
-                """
-                INSERT OR IGNORE INTO finance_budgets
-                    (id, categoryId, monthKey, limitMinor, warningPercent) VALUES
-                    ('budget-food', 'finance-food', '$monthKey', 500000, 80),
-                    ('budget-groceries', 'finance-groceries', '$monthKey', 400000, 80),
-                    ('budget-rent', 'finance-rent', '$monthKey', 1500000, 80),
-                    ('budget-transport', 'finance-transport', '$monthKey', 300000, 80),
-                    ('budget-shopping', 'finance-shopping', '$monthKey', 500000, 80),
-                    ('budget-other', 'finance-other', '$monthKey', 600000, 80)
-                """.trimIndent(),
-            )
-            db.execSQL(
-                """
-                INSERT OR IGNORE INTO finance_transactions
-                    (id, amountMinor, type, categoryId, merchant, dateTimeEpochMillis, paymentMethod, isRecurring, note) VALUES
-                    ('sample-coffee', 42000, 'EXPENSE', 'finance-food', 'Third Wave Coffee', ${now}, 'UPI', 0, 'Coffee and breakfast'),
-                    ('sample-metro', 20000, 'EXPENSE', 'finance-transport', 'Namma Metro', ${now - 3_600_000}, 'Transit card', 0, ''),
-                    ('sample-groceries', 98000, 'EXPENSE', 'finance-groceries', 'Fresh Basket', ${historyStart + 15 * 3_600_000}, 'UPI', 0, ''),
-                    ('sample-internet', 99900, 'EXPENSE', 'finance-bills', 'Airtel Fiber', ${historyStart + 13 * 3_600_000}, 'Bank', 1, 'Monthly internet'),
-                    ('sample-salary', 6200000, 'INCOME', 'finance-salary', '$monthName salary', ${historyStart + 12 * 3_600_000}, 'Bank', 1, ''),
-                    ('sample-canteen', 18000, 'EXPENSE', 'finance-food', 'Campus Canteen', ${historyStart + 11 * 3_600_000}, 'Cash', 0, ''),
-                    ('sample-rent', 1450000, 'EXPENSE', 'finance-rent', 'Monthly rent', ${historyStart + 10 * 3_600_000}, 'Bank', 1, ''),
-                    ('sample-other', 1117100, 'EXPENSE', 'finance-other', 'Monthly expenses', ${historyStart + 9 * 3_600_000}, 'UPI', 0, ''),
-                    ('sample-previous-month', 3126400, 'EXPENSE', 'finance-other', 'Previous month spending', ${previousMonthTimestamp}, 'Bank', 0, '')
                 """.trimIndent(),
             )
         }

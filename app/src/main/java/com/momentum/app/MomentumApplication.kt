@@ -3,6 +3,12 @@ package com.momentum.app
 import android.app.Application
 import android.database.sqlite.SQLiteException
 import android.util.Log
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.momentum.app.core.alarm.AlarmNotifications
@@ -31,6 +37,7 @@ class MomentumApplication : Application(), Configuration.Provider {
     @Inject lateinit var syncScheduler: SyncScheduler
     @Inject lateinit var vaultSyncScheduler: VaultSyncScheduler
     @Inject lateinit var alarmScheduler: AlarmScheduler
+    @Inject lateinit var preferences: DataStore<Preferences>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -45,6 +52,11 @@ class MomentumApplication : Application(), Configuration.Provider {
         vaultSyncScheduler.ensurePeriodic()
         vaultSyncScheduler.enqueueNow()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                removeSmsSettings()
+            } catch (exception: Exception) {
+                Log.w("Momentum", "Could not remove the old bank SMS settings.", exception)
+            }
             try {
                 accountRepository.restoreSession()
                 syncScheduler.enqueueNow()
@@ -68,6 +80,16 @@ class MomentumApplication : Application(), Configuration.Provider {
             } catch (exception: IllegalStateException) {
                 Log.e("MomentumActivity", "Could not restore activity sync schedule.", exception)
             }
+        }
+    }
+
+    /** The SMS test build kept these settings; nothing reads them any more. */
+    private suspend fun removeSmsSettings() {
+        preferences.edit { prefs ->
+            prefs.remove(booleanPreferencesKey("bank_sms_tracking_enabled"))
+            prefs.remove(booleanPreferencesKey("bank_sms_setup_seen"))
+            prefs.remove(stringSetPreferencesKey("bank_sms_disabled_codes"))
+            prefs.remove(longPreferencesKey("bank_sms_last_import"))
         }
     }
 }
