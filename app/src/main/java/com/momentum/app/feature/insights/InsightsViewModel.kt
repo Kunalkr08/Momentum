@@ -28,6 +28,10 @@ data class InsightsState(
     val habits: List<HabitInsight> = emptyList(),
     val week: HabitCompletionSummary = HabitCompletionSummary(0, 0, 0, 0, 0),
     val month: HabitCompletionSummary = HabitCompletionSummary(0, 0, 0, 0, 0),
+    /** Completion rate for each day of this week, Monday first. Null for days still ahead. */
+    val weekDayRates: List<Float?> = List(7) { null },
+    /** The longest current streak among active habits. */
+    val bestStreak: Int = 0,
     val isLoading: Boolean = true,
     val error: String? = null,
 )
@@ -60,10 +64,23 @@ class InsightsViewModel @Inject constructor(
                 month = analytics.summarize(habit, logs, today.withDayOfMonth(1), today, today),
             )
         }
+        val today = LocalDate.now()
+        val weekStart = today.with(WeekFields.ISO.dayOfWeek(), 1)
+        val weekDayRates = (0L..6L).map { offset ->
+            val day = weekStart.plusDays(offset)
+            if (day.isAfter(today)) {
+                null
+            } else {
+                val daySummary = combineSummaries(active.map { habit -> analytics.summarize(habit, logs, day, day, today) })
+                if (daySummary.planned == 0) null else daySummary.completed.toFloat() / daySummary.planned
+            }
+        }
         InsightsState(
             habits = insights,
             week = combineSummaries(insights.map { it.week }),
             month = combineSummaries(insights.map { it.month }),
+            weekDayRates = weekDayRates,
+            bestStreak = insights.maxOfOrNull { it.month.currentStreak } ?: 0,
             isLoading = false,
         )
     }

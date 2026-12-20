@@ -111,7 +111,6 @@ fun HabitEditorScreen(
 
         MomentumSurface(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("01 / BASICS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.2.sp)
                 OutlinedTextField(
                     value = state.name,
                     onValueChange = viewModel::updateName,
@@ -148,7 +147,6 @@ fun HabitEditorScreen(
 
         MomentumSurface(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("02 / TRACKING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.2.sp)
             val types = listOf(
                 HabitTrackingType.BOOLEAN to "Done",
                 HabitTrackingType.NUMERIC to "Amount",

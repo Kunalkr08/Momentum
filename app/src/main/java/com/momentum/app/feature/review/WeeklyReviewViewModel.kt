@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.stateIn
 data class WeeklyHabitReview(
     val habit: Habit,
     val summary: HabitCompletionSummary,
+    val previousWeek: HabitCompletionSummary,
 )
 
 data class WeeklyReviewState(
@@ -28,6 +29,7 @@ data class WeeklyReviewState(
     val weekEnd: LocalDate = LocalDate.now(),
     val habits: List<WeeklyHabitReview> = emptyList(),
     val summary: HabitCompletionSummary = HabitCompletionSummary(0, 0, 0, 0, 0),
+    val previousWeek: HabitCompletionSummary = HabitCompletionSummary(0, 0, 0, 0, 0),
     val isLoading: Boolean = true,
     val error: String? = null,
 )
@@ -52,8 +54,15 @@ class WeeklyReviewViewModel @Inject constructor(
                 val habitToday = LocalDate.now(ZoneId.of(habit.timeZoneId))
                 val habitWeekStart = habitToday.with(WeekFields.ISO.dayOfWeek(), 1)
                 WeeklyHabitReview(
-                    habit,
-                    analytics.summarize(habit, logs, habitWeekStart, habitToday, habitToday),
+                    habit = habit,
+                    summary = analytics.summarize(habit, logs, habitWeekStart, habitToday, habitToday),
+                    previousWeek = analytics.summarize(
+                        habit,
+                        logs,
+                        habitWeekStart.minusWeeks(1),
+                        habitWeekStart.minusDays(1),
+                        habitToday,
+                    ),
                 )
             }
         WeeklyReviewState(
@@ -65,6 +74,13 @@ class WeeklyReviewViewModel @Inject constructor(
                 completed = reviews.sumOf { it.summary.completed },
                 skipped = reviews.sumOf { it.summary.skipped },
                 missed = reviews.sumOf { it.summary.missed },
+                currentStreak = 0,
+            ),
+            previousWeek = HabitCompletionSummary(
+                planned = reviews.sumOf { it.previousWeek.planned },
+                completed = reviews.sumOf { it.previousWeek.completed },
+                skipped = reviews.sumOf { it.previousWeek.skipped },
+                missed = reviews.sumOf { it.previousWeek.missed },
                 currentStreak = 0,
             ),
             isLoading = false,

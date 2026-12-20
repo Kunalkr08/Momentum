@@ -1,5 +1,6 @@
 package com.momentum.app.feature.goals
 
+import com.momentum.app.core.designsystem.components.MomentumBackHeader
 import android.app.DatePickerDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,19 +68,7 @@ fun GoalEditorScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "GOALS / CREATE",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text("Create a goal", style = MaterialTheme.typography.headlineSmall)
-                }
-            }
+            MomentumBackHeader(eyebrow = "", title = "Create a goal", onBack = onBack)
         }
         item {
             OutlinedTextField(

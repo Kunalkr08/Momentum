@@ -31,19 +31,29 @@ import com.momentum.app.core.designsystem.components.MomentumSurface
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun WeeklyReviewScreen(onBack: () -> Unit, viewModel: WeeklyReviewViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
-    val percentage = (state.summary.completionRate * 100).toInt()
-    val strongest = state.habits.maxByOrNull { it.summary.completionRate }
-    val weakest = state.habits.minByOrNull { it.summary.completionRate }
+    val percentage = (state.summary.completionRate * 100).roundToInt()
+    val previousPercentage = (state.previousWeek.completionRate * 100).roundToInt()
+    val delta = percentage - previousPercentage
+    val hasPreviousWeek = state.previousWeek.planned > 0
+    val onTrack = state.habits
+        .filter { it.summary.planned > 0 && it.summary.completed == it.summary.planned }
+        .sortedByDescending { it.summary.completed }
+    val needsAttention = state.habits
+        .filter { it.summary.missed > 0 }
+        .sortedByDescending { it.summary.missed }
+        .take(3)
+    val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())
     LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MomentumBackHeader("WEEK IN REVIEW", "Weekly review", onBack)
+                MomentumBackHeader("", "Weekly review", onBack)
                 Text(
-                    "${state.weekStart.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault()))} – ${state.weekEnd.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault()))} · Your weekly check-in",
+                    "${state.weekStart.format(dateFormat)} – ${state.weekEnd.format(dateFormat)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -54,51 +64,82 @@ fun WeeklyReviewScreen(onBack: () -> Unit, viewModel: WeeklyReviewViewModel = hi
             MomentumSurface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("✧  A STRONGER WEEK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, modifier = Modifier.weight(1f))
-                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) { Text("↑ 12 pts", modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
+                        Text("This week so far", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                        if (hasPreviousWeek) {
+                            val label = when {
+                                delta > 0 -> "↑ $delta pts vs last week"
+                                delta < 0 -> "↓ ${-delta} pts vs last week"
+                                else -> "Same as last week"
+                            }
+                            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface) {
+                                Text(label, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                     }
                     Text("$percentage%", style = MaterialTheme.typography.headlineLarge)
                     Text("Completion across scheduled habits", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-                        ReviewMetric("${strongest?.summary?.completed ?: 0} / ${strongest?.summary?.planned ?: 0}", strongest?.habit?.name ?: "DSA sessions")
-                        ReviewMetric("${state.habits.getOrNull(1)?.summary?.completed ?: 0} / ${state.habits.getOrNull(1)?.summary?.planned ?: 0}", state.habits.getOrNull(1)?.habit?.name ?: "Gym sessions")
+                        ReviewMetric("${state.summary.completed} / ${state.summary.planned}", "Check-ins done")
+                        ReviewMetric("${state.summary.missed}", "Missed")
+                        ReviewMetric("${state.summary.skipped}", "Skipped")
                     }
                 }
             }
         }
-        item { Text("Achievements", style = MaterialTheme.typography.titleLarge) }
+        item { Text("On track", style = MaterialTheme.typography.titleLarge) }
         item {
             MomentumSurface(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AchievementRow("Kept every ${strongest?.habit?.name ?: "DSA"} session", "Five scheduled sessions, no misses.")
-                    AchievementRow("Made every ${state.habits.getOrNull(1)?.habit?.name ?: "gym"} session", "Four workouts completed as planned.")
+                    if (onTrack.isEmpty()) {
+                        Text(
+                            "Complete a scheduled habit and it will show up here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        onTrack.forEach { review ->
+                            AchievementRow(
+                                review.habit.name,
+                                "${review.summary.completed} of ${review.summary.planned} scheduled ${if (review.summary.planned == 1) "day" else "days"} done",
+                            )
+                        }
+                    }
                 }
             }
         }
         item { Text("Room to improve", style = MaterialTheme.typography.titleLarge) }
         item {
             MomentumSurface(modifier = Modifier.fillMaxWidth()) {
-                Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(modifier = Modifier.size(28.dp), shape = RoundedCornerShape(9.dp), color = MaterialTheme.colorScheme.tertiaryContainer) { Icon(Icons.Outlined.PriorityHigh, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(6.dp)) }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("${weakest?.habit?.name ?: "Protein"} dipped midweek", style = MaterialTheme.typography.bodyMedium)
-                        Text("Try logging lunch before your afternoon meetings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        item { Text("Next week’s priorities", style = MaterialTheme.typography.titleLarge) }
-        item {
-            MomentumSurface(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PriorityRow("Do one timed mock interview", "Reserve a 45-minute block on Friday.")
-                    PriorityRow("Prep two high-protein lunches", "Make Monday and Tuesday easier.")
+                    if (needsAttention.isEmpty()) {
+                        Text(
+                            "Nothing missed so far this week.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        needsAttention.forEach { review ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(modifier = Modifier.size(28.dp), shape = RoundedCornerShape(9.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                                    Icon(Icons.Outlined.PriorityHigh, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(6.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(review.habit.name, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "Missed ${review.summary.missed} of ${review.summary.planned} scheduled ${if (review.summary.planned == 1) "day" else "days"}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
         item {
             Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary, onClick = onBack) {
-                Text("Done for this week", modifier = Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text("Done", modifier = Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
@@ -116,14 +157,6 @@ private fun ReviewMetric(value: String, label: String) {
 private fun AchievementRow(title: String, subtitle: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(modifier = Modifier.size(28.dp), shape = RoundedCornerShape(9.dp), color = MaterialTheme.colorScheme.primaryContainer) { Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(6.dp)) }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(title, style = MaterialTheme.typography.bodyMedium); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
-}
-
-@Composable
-private fun PriorityRow(title: String, subtitle: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Surface(modifier = Modifier.size(28.dp), shape = RoundedCornerShape(9.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Icon(Icons.Outlined.Flag, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(6.dp)) }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(title, style = MaterialTheme.typography.bodyMedium); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

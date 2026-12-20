@@ -7,6 +7,7 @@ import com.momentum.app.domain.model.Habit
 import com.momentum.app.domain.model.HabitLog
 import com.momentum.app.domain.repository.HabitLogRepository
 import com.momentum.app.domain.repository.HabitRepository
+import com.momentum.app.domain.usecase.HabitAnalytics
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.ZoneId
@@ -23,6 +24,10 @@ import kotlinx.coroutines.flow.stateIn
 data class HabitDetailsState(
     val habit: Habit? = null,
     val logs: List<HabitLog> = emptyList(),
+    val today: LocalDate = LocalDate.now(),
+    val currentStreak: Int = 0,
+    val completedLast30: Int = 0,
+    val plannedLast30: Int = 0,
     val isLoading: Boolean = true,
     val error: String? = null,
 )
@@ -32,6 +37,7 @@ class HabitDetailsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     habitRepository: HabitRepository,
     logRepository: HabitLogRepository,
+    analytics: HabitAnalytics,
 ) : ViewModel() {
     private val habitId = requireNotNull(savedStateHandle.get<String>("habitId"))
     private val habitFlow = habitRepository.observeHabit(habitId)
@@ -43,12 +49,29 @@ class HabitDetailsViewModel @Inject constructor(
                 flowOf(HabitDetailsState(habit = null, isLoading = false))
             } else {
                 val today = LocalDate.now(ZoneId.of(habit.timeZoneId))
+                // Five full weeks for the consistency grid; streaks and the
+                // 30-day summary are computed from the same window.
                 logRepository.observeLogs(
                     habitId,
-                    today.minusDays(29).toString(),
+                    today.minusDays(HISTORY_DAYS - 1L).toString(),
                     today.toString(),
                 ).combine(flowOf(habit)) { logs, currentHabit ->
-                    HabitDetailsState(habit = currentHabit, logs = logs, isLoading = false)
+                    val summary = analytics.summarize(
+                        habit = currentHabit,
+                        logs = logs,
+                        from = today.minusDays(29),
+                        through = today,
+                        today = today,
+                    )
+                    HabitDetailsState(
+                        habit = currentHabit,
+                        logs = logs,
+                        today = today,
+                        currentStreak = summary.currentStreak,
+                        completedLast30 = summary.completed,
+                        plannedLast30 = summary.planned,
+                        isLoading = false,
+                    )
                 }
             }
         }
@@ -57,3 +80,5 @@ class HabitDetailsViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitDetailsState())
 }
+
+internal const val HISTORY_DAYS = 35
