@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.momentum.app.data.local.MomentumDatabase
+import com.momentum.app.data.sync.SyncScheduler
 import com.momentum.app.domain.model.FinanceBudget
 import com.momentum.app.domain.model.FinanceCategory
 import com.momentum.app.domain.model.FinanceTransaction
@@ -28,7 +29,7 @@ class FinanceRepositoryInstrumentedTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, MomentumDatabase::class.java).build()
-        repository = FinanceRepositoryImpl(database.financeDao())
+        repository = FinanceRepositoryImpl(database.financeDao(), SyncScheduler(context))
     }
 
     @After
@@ -71,7 +72,7 @@ class FinanceRepositoryInstrumentedTest {
 
         assertEquals(
             transaction.copy(merchant = "Third Wave Coffee"),
-            repository.observeTransactions(now - 1, now + 1, search = "coffee").first().single(),
+            repository.observeTransactions(now - 1, now + 1).first().single(),
         )
         assertEquals(500_000L, repository.observeBudgets("2026-12").first().single().limitMinor)
 

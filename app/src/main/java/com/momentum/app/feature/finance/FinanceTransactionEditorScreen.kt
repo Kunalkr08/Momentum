@@ -56,6 +56,7 @@ import com.momentum.app.domain.model.FinanceCategory
 import com.momentum.app.domain.model.FinanceTransaction
 import com.momentum.app.domain.model.FinanceTransactionType
 import java.math.BigDecimal
+import com.momentum.app.core.format.parseRupeesToMinor
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -67,147 +68,7 @@ import java.util.UUID
 import kotlinx.coroutines.launch
 
 @Composable
-fun FinanceTransactionsScreen(
-    monthKey: String?,
-    onBack: () -> Unit,
-    onAdd: () -> Unit,
-    onOpenTransaction: (String) -> Unit,
-    viewModel: FinanceViewModel = hiltViewModel(),
-) {
-    val state by viewModel.state.collectAsState()
-    var showCategories by remember { mutableStateOf(false) }
-    LaunchedEffect(monthKey) {
-        monthKey?.let(viewModel::setMonth)
-    }
-    val grouped = state.transactions.groupBy {
-        Instant.ofEpochMilli(it.dateTimeEpochMillis).atZone(ZoneId.systemDefault()).toLocalDate()
-    }
-
-    LazyColumn(
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            FinanceHeader(
-                title = "Transactions",
-                subtitle = "Finance / transactions",
-                onBack = onBack,
-                action = {
-                    IconButton(onClick = onAdd) {
-                        Icon(Icons.Outlined.Add, contentDescription = "Add transaction")
-                    }
-                },
-            )
-        }
-        item {
-            FinanceMonthSelector(
-                label = state.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
-                onPrevious = { viewModel.changeMonth(-1) },
-                onNext = { viewModel.changeMonth(1) },
-            )
-        }
-        item {
-            SearchInput(
-                value = state.searchQuery,
-                onValueChange = viewModel::setSearchQuery,
-            )
-        }
-        item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = state.transactionTypeFilter == null,
-                    onClick = { viewModel.setTransactionType(null) },
-                    label = { Text("All types") },
-                )
-                FilterChip(
-                    selected = state.transactionTypeFilter == FinanceTransactionType.EXPENSE,
-                    onClick = { viewModel.setTransactionType(FinanceTransactionType.EXPENSE) },
-                    label = { Text("Expense") },
-                )
-                FilterChip(
-                    selected = state.transactionTypeFilter == FinanceTransactionType.INCOME,
-                    onClick = { viewModel.setTransactionType(FinanceTransactionType.INCOME) },
-                    label = { Text("Income") },
-                )
-                FilterChip(
-                    selected = state.categoryFilter != null,
-                    onClick = { showCategories = true },
-                    label = { Text("Category") },
-                )
-            }
-        }
-        if (state.error != null) {
-            item { Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error) }
-        }
-        if (state.transactions.isEmpty()) {
-            item {
-                FinanceSurfaceCard {
-                    Text(
-                        if (state.isLoading) "Loading transactions…" else "No transactions match these filters.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        grouped.forEach { (date, transactions) ->
-            item(key = date.toString()) {
-                Text(
-                    financeDateHeading(date),
-                    modifier = Modifier.padding(top = 8.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            items(transactions, key = { it.id }) { transaction ->
-                FinanceTransactionRow(
-                    transaction = transaction,
-                    category = state.categories.find { it.id == transaction.categoryId },
-                    onClick = { onOpenTransaction(transaction.id) },
-                )
-            }
-        }
-    }
-    if (showCategories) {
-        AlertDialog(
-            onDismissRequest = { showCategories = false },
-            title = { Text("Filter by category") },
-            text = {
-                Column {
-                    CategoryFilterRow("All categories", selected = state.categoryFilter == null, onClick = {
-                        viewModel.setCategoryFilter(null)
-                        showCategories = false
-                    })
-                    state.categories.forEach { category ->
-                        CategoryFilterRow(category.name, selected = state.categoryFilter == category.id, onClick = {
-                            viewModel.setCategoryFilter(category.id)
-                            showCategories = false
-                        })
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showCategories = false }) { Text("Done") } },
-        )
-    }
-}
-
-@Composable
-private fun SearchInput(value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        placeholder = { Text("Search merchants or notes") },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-        shape = MaterialTheme.shapes.large,
-    )
-}
-
-@Composable
-private fun CategoryFilterRow(
+private fun ChoiceRow(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -221,135 +82,6 @@ private fun CategoryFilterRow(
     ) {
         RadioButton(selected = selected, onClick = onClick)
         Text(label)
-    }
-}
-
-@Composable
-fun FinanceTransactionDetailScreen(
-    transactionId: String,
-    onBack: () -> Unit,
-    onEdit: (String) -> Unit,
-    viewModel: FinanceViewModel = hiltViewModel(),
-) {
-    val state by viewModel.state.collectAsState()
-    val transactionFlow = remember(transactionId) { viewModel.observeTransaction(transactionId) }
-    val entry by transactionFlow.collectAsState(initial = null)
-    val loadedEntry = entry
-    var showDeleteConfirmation by remember { mutableStateOf(false) }
-    var isDeleting by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    LazyColumn(
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            FinanceHeader(
-                title = "Transaction details",
-                subtitle = "Finance / transactions",
-                onBack = onBack,
-                action = {
-                    IconButton(onClick = { loadedEntry?.let { onEdit(it.id) } }, enabled = loadedEntry != null) {
-                        Icon(Icons.Outlined.Edit, contentDescription = "Edit transaction")
-                    }
-                },
-            )
-        }
-        if (loadedEntry == null) {
-            item {
-                Text(
-                    if (state.isLoading) "Loading transaction…" else "This transaction is no longer available.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            val category = state.categories.find { it.id == loadedEntry.categoryId }
-            item {
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            "${if (loadedEntry.type == FinanceTransactionType.EXPENSE) "−" else "+"}${formatRupees(loadedEntry.amountMinor)}",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Text(loadedEntry.merchant, style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            formatFinanceDateTime(loadedEntry.dateTimeEpochMillis),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                        )
-                    }
-                }
-            }
-            item {
-                FinanceSurfaceCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("DETAILS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        FinanceDetailLine("Category", category?.name ?: "Uncategorized")
-                        FinanceDetailLine("Payment method", loadedEntry.paymentMethod)
-                        FinanceDetailLine("Recurring", if (loadedEntry.isRecurring) "Yes" else "No")
-                    }
-                }
-            }
-            if (loadedEntry.note.isNotBlank()) {
-                item {
-                    FinanceSurfaceCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("NOTE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(loadedEntry.note)
-                        }
-                    }
-                }
-            }
-            if (state.error != null) {
-                item { Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error) }
-            }
-            item {
-                TextButton(
-                    onClick = { showDeleteConfirmation = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text("Delete transaction")
-                }
-            }
-        }
-    }
-    if (showDeleteConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
-            title = { Text("Delete transaction?") },
-            text = { Text("This transaction will be removed from your finance history.") },
-            confirmButton = {
-                TextButton(
-                    enabled = !isDeleting,
-                    onClick = {
-                        isDeleting = true
-                        scope.launch {
-                            if (viewModel.deleteTransaction(transactionId)) onBack()
-                            isDeleting = false
-                            showDeleteConfirmation = false
-                        }
-                    },
-                ) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { showDeleteConfirmation = false }) { Text("Cancel") } },
-        )
-    }
-}
-
-@Composable
-private fun FinanceDetailLine(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -617,7 +349,7 @@ fun FinanceTransactionEditorScreen(
             text = {
                 Column {
                     listOf("UPI", "Bank", "Card", "Cash", "Transit card").forEach { method ->
-                        CategoryFilterRow(method, selected = paymentMethod == method, onClick = {
+                        ChoiceRow(method, selected = paymentMethod == method, onClick = {
                             paymentMethod = method
                             showPaymentPicker = false
                         })
@@ -661,14 +393,5 @@ private fun FinanceFormChoice(
                 }
             }
         }
-    }
-}
-
-private fun financeDateHeading(date: LocalDate): String {
-    val today = LocalDate.now()
-    return when (date) {
-        today -> "Today, ${date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))}"
-        today.minusDays(1) -> "Yesterday, ${date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))}"
-        else -> date.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault()))
     }
 }
